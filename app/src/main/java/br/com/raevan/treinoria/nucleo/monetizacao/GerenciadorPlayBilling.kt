@@ -27,9 +27,10 @@ object GerenciadorPlayBilling : PurchasesUpdatedListener {
     const val SUB_ID_PRO_MENSAL = "treinoria_pro_mensal"
     const val SUB_ID_PRO_ANUAL = "treinoria_pro_anual"
 
-    // IDs de Blocos de Anúncios Google AdMob
-    const val ADMOB_BANNER_UNIT_ID = "ca-app-pub-3940256099942544/6300978111"
-    const val ADMOB_REWARDED_UNIT_ID = "ca-app-pub-3940256099942544/5224354917"
+    // IDs de Blocos de Anúncios Google AdMob Oficiais de Produção (TreinorIA)
+    const val ADMOB_APP_ID = "ca-app-pub-6971120051021822~9462236551"
+    const val ADMOB_BANNER_UNIT_ID = "ca-app-pub-6971120051021822/2896828204"
+    const val ADMOB_REWARDED_UNIT_ID = "ca-app-pub-6971120051021822/9157442236"
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 

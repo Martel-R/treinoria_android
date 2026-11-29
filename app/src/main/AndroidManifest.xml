@@ -57,7 +57,7 @@
         <!-- Google AdMob Official Application ID -->
         <meta-data
             android:name="com.google.android.gms.ads.APPLICATION_ID"
-            android:value="ca-app-pub-3940256099942544~3347511713" />
+            android:value="ca-app-pub-6971120051021822~9462236551" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

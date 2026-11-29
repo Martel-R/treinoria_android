@@ -23,6 +23,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.google.android.gms.ads.AdListener
+import com.google.android.gms.ads.AdRequest
+import com.google.android.gms.ads.AdSize
+import com.google.android.gms.ads.AdView
+import com.google.android.gms.ads.LoadAdError
 import br.com.raevan.treinoria.dados.remoto.dto.PerfilDto
 import br.com.raevan.treinoria.nucleo.tema.*
 import kotlinx.coroutines.delay
@@ -399,6 +405,7 @@ fun BannerAnuncioFreemium(
 ) {
     if (isPro) return
 
+    var admobBannerCarregado by remember { mutableStateOf(false) }
     var indiceAnuncio by remember { mutableStateOf(0) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -408,80 +415,114 @@ fun BannerAnuncioFreemium(
     }
     val anuncioAtual = ANUNCIOS_FALLBACK_NATIVOS[indiceAnuncio]
 
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = SuperficieCard,
-        modifier = modifier
-            .fillMaxWidth()
-            .border(1.dp, AmbarDestaque.copy(alpha = 0.40f), RoundedCornerShape(14.dp))
-            .clickable { onUpgradeClick() }
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Row(
+        // AdView oficial do Google AdMob (ca-app-pub-6971120051021822/2896828204)
+        AndroidView(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                .height(if (admobBannerCarregado) 52.dp else 1.dp),
+            factory = { ctx ->
+                AdView(ctx).apply {
+                    setAdSize(AdSize.BANNER)
+                    adUnitId = GerenciadorPlayBilling.ADMOB_BANNER_UNIT_ID
+                    adListener = object : AdListener() {
+                        override fun onAdLoaded() {
+                            admobBannerCarregado = true
+                        }
+
+                        override fun onAdFailedToLoad(error: LoadAdError) {
+                            admobBannerCarregado = false
+                        }
+                    }
+                    try {
+                        loadAd(AdRequest.Builder().build())
+                    } catch (_: Throwable) {
+                        admobBannerCarregado = false
+                    }
+                }
+            }
+        )
+
+        if (!admobBannerCarregado) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = SuperficieCard,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, AmbarDestaque.copy(alpha = 0.40f), RoundedCornerShape(14.dp))
+                    .clickable { onUpgradeClick() }
             ) {
                 Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(4.dp),
-                        color = AmbarDestaque.copy(alpha = 0.22f)
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(4.dp),
+                                color = AmbarDestaque.copy(alpha = 0.22f)
+                            ) {
+                                Text(
+                                    text = "PATROCINADO • AD",
+                                    fontSize = 8.sp,
+                                    fontWeight = FontWeight.Black,
+                                    color = AmbarDestaque,
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                )
+                            }
+                            Text(
+                                text = "Google AdMob / TreinorIA Ads",
+                                fontSize = 9.sp,
+                                color = TextoSecundario,
+                                maxLines = 1
+                            )
+                        }
                         Text(
-                            text = "PATROCINADO • AD",
-                            fontSize = 8.sp,
+                            text = anuncioAtual.titulo,
                             fontWeight = FontWeight.Black,
-                            color = AmbarDestaque,
-                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                            fontSize = 12.sp,
+                            color = TextoPrimario,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = anuncioAtual.subtitulo,
+                            fontSize = 10.sp,
+                            color = TextoSecundario,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Text(
-                        text = "Google AdMob / TreinorIA Ads",
-                        fontSize = 9.sp,
-                        color = TextoSecundario,
-                        maxLines = 1
-                    )
+
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    Button(
+                        onClick = onUpgradeClick,
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = AmbarDestaque),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier.height(32.dp)
+                    ) {
+                        Text(
+                            text = anuncioAtual.cta,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Black,
+                            color = FundoAcademia
+                        )
+                    }
                 }
-                Text(
-                    text = anuncioAtual.titulo,
-                    fontWeight = FontWeight.Black,
-                    fontSize = 12.sp,
-                    color = TextoPrimario,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = anuncioAtual.subtitulo,
-                    fontSize = 10.sp,
-                    color = TextoSecundario,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            Spacer(modifier = Modifier.width(8.dp))
-
-            Button(
-                onClick = onUpgradeClick,
-                shape = RoundedCornerShape(10.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = AmbarDestaque),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                modifier = Modifier.height(32.dp)
-            ) {
-                Text(
-                    text = anuncioAtual.cta,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Black,
-                    color = FundoAcademia
-                )
             }
         }
     }
