@@ -1,10 +1,43 @@
-name: Build TreinorIA Android APK & Publish
+name: Build TreinorIA Android (.APK & Google Play .AAB) & Publish
 
 on:
   push:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      publish_to_play:
+        description: "Publicar automaticamente no Google Play Console?"
+        required: false
+        default: "true"
+        type: choice
+        options:
+          - "true"
+          - "false"
+      play_track:
+        description: "Faixa do Google Play Console (Track)"
+        required: false
+        default: "internal"
+        type: choice
+        options:
+          - "internal"
+          - "alpha"
+          - "beta"
+          - "production"
+      play_status:
+        description: "Status da release na Google Play"
+        required: false
+        default: "completed"
+        type: choice
+        options:
+          - "completed"
+          - "draft"
+          - "inProgress"
+      release_notes:
+        description: "Notas da versão (pt-BR - máx 500 caracteres)"
+        required: false
+        default: "Melhorias na Câmera Biomecânica 3D, Nutrição IA, sincronização Health Connect e performance geral."
+        type: string
 
 permissions:
   contents: write
@@ -31,51 +64,85 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build Release APK (Signed)
-        run: ./gradlew assembleRelease --no-daemon --stacktrace -Dorg.gradle.java.home="$JAVA_HOME"
+      - name: Build Release APK and AAB Bundle (Signed)
+        run: ./gradlew assembleRelease bundleRelease --no-daemon --stacktrace -Dorg.gradle.java.home="$JAVA_HOME"
 
-      - name: Prepare APK & Version Manifest
+      - name: Prepare APK, AAB & Version Manifest
         run: |
+          mkdir -p ./whatsnew
           cp app/build/outputs/apk/release/app-release.apk treinoria.apk
-          ls -lh treinoria.apk
+          cp app/build/outputs/bundle/release/app-release.aab treinoria.aab
+          ls -lh treinoria.apk treinoria.aab
           export VERSION_CODE=$(grep -oP 'versionCode\s*=\s*\K\d+' app/build.gradle.kts | head -1)
           export VERSION_NAME=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts | head -1)
           export COMMIT_MSG=$(git log -1 --pretty=%s)
+          export NOTES="${{ github.event.inputs.release_notes }}"
+          if [ -z "$NOTES" ]; then
+            NOTES="$COMMIT_MSG"
+          fi
+          printf "%s" "$NOTES" | cut -c1-495 > ./whatsnew/whatsnew-pt-BR
           export PUBLISHED_AT=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
           export APK_SIZE=$(stat -c%s treinoria.apk)
+          export AAB_SIZE=$(stat -c%s treinoria.aab)
           python3 -c '
           import json, os
           data = {
+              "packageName": "br.com.raevan.treinoria",
               "versionCode": int(os.environ.get("VERSION_CODE") or 1),
               "versionName": os.environ.get("VERSION_NAME") or "1.0.0-pro",
               "apkUrl": "https://treinoria.raevan.com.br/apk/treinoria.apk",
               "fallbackApkUrl": "https://github.com/Martel-R/treinoria_android/releases/download/latest-apk/treinoria.apk",
+              "aabUrl": "https://github.com/Martel-R/treinoria_android/releases/download/latest-apk/treinoria.aab",
               "apkSizeBytes": int(os.environ.get("APK_SIZE") or 0),
+              "aabSizeBytes": int(os.environ.get("AAB_SIZE") or 0),
               "commitSha": (os.environ.get("GITHUB_SHA") or "")[:7],
               "publishedAt": os.environ.get("PUBLISHED_AT") or "",
-              "releaseNotes": os.environ.get("COMMIT_MSG") or "Nova versão oficial do TreinorIA PRO Android"
+              "releaseNotes": os.environ.get("NOTES") or "Nova versão oficial do TreinorIA PRO Android"
           }
           with open("version.json", "w") as f:
               json.dump(data, f, ensure_ascii=False, indent=2)
           '
           cat version.json
 
-      - name: Upload APK Artifact
+      - name: Upload APK & AAB Artifact
         uses: actions/upload-artifact@v4
         with:
           name: treinoria-apk
           path: |
             treinoria.apk
+            treinoria.aab
             version.json
 
-      - name: Publish APK & Version Manifest to GitHub Release (latest-apk)
+      - name: Publish APK, AAB & Version Manifest to GitHub Release (latest-apk)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           VERSION_NAME=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts | head -1)
           VERSION_CODE=$(grep -oP 'versionCode\s*=\s*\K\d+' app/build.gradle.kts | head -1)
           gh release delete latest-apk --yes --cleanup-tag || true
-          gh release create latest-apk treinoria.apk version.json \
-            --title "TreinorIA PRO Android v${VERSION_NAME} (Build #${VERSION_CODE})" \
-            --notes "Build oficial assinado v${VERSION_NAME} (versionCode=${VERSION_CODE}) gerado pelo commit ${GITHUB_SHA::7}." \
-            --latest
+          gh release create latest-apk treinoria.apk treinoria.aab version.json             --title "TreinorIA PRO Android v${VERSION_NAME} (Build #${VERSION_CODE})"             --notes "Build oficial assinado v${VERSION_NAME} (versionCode=${VERSION_CODE}) contendo treinoria.apk e treinoria.aab (Google Play App Bundle)."             --latest
+
+      - name: Verificar credencial do Google Play Console
+        id: check_play_secret
+        env:
+          PLAY_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ -n "$PLAY_JSON" ] && [ "${{ github.event.inputs.publish_to_play || 'true' }}" = "true" ]; then
+            echo "has_secret=true" >> $GITHUB_OUTPUT
+          else
+            echo "has_secret=false" >> $GITHUB_OUTPUT
+            echo "### 📦 Pacote .AAB pronto para o Google Play Console!" >> $GITHUB_STEP_SUMMARY
+            echo "- **Arquivo AAB:** \`treinoria.aab\` disponível na Release \`latest-apk\` e nos Artifacts desta run." >> $GITHUB_STEP_SUMMARY
+            echo "- **Deploy Automático:** Para ativar o envio direto ao Google Play Console, adicione o secret \`GOOGLE_PLAY_SERVICE_ACCOUNT_JSON\` no repositório." >> $GITHUB_STEP_SUMMARY
+          fi
+
+      - name: Publicar AAB no Google Play Console
+        if: steps.check_play_secret.outputs.has_secret == 'true'
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: br.com.raevan.treinoria
+          releaseFiles: treinoria.aab
+          track: ${{ github.event.inputs.play_track || 'internal' }}
+          status: ${{ github.event.inputs.play_status || 'completed' }}
+          whatsNewDirectory: ./whatsnew
