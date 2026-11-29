@@ -1,6 +1,8 @@
 package br.com.raevan.treinoria.apresentacao.navegacao
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Groups
@@ -10,6 +12,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -26,11 +29,15 @@ import br.com.raevan.treinoria.apresentacao.personal.TelaPersonalEConstrutor
 import br.com.raevan.treinoria.apresentacao.treino.TelaTreinoAtivo
 import br.com.raevan.treinoria.dados.rede.ClienteSupabase
 import br.com.raevan.treinoria.dados.remoto.dto.FichaTreinoDto
+import br.com.raevan.treinoria.dados.remoto.dto.PerfilDto
 import br.com.raevan.treinoria.dados.repositorios.RepositorioTreinoria
 import br.com.raevan.treinoria.dados.sessao.GerenciadorSessao
 import br.com.raevan.treinoria.nucleo.atualizacao.DialogoAtualizacaoApp
 import br.com.raevan.treinoria.nucleo.atualizacao.GerenciadorAtualizacaoApp
 import br.com.raevan.treinoria.nucleo.atualizacao.InfoVersaoRemota
+import br.com.raevan.treinoria.nucleo.monetizacao.BannerAnuncioFreemium
+import br.com.raevan.treinoria.nucleo.monetizacao.DialogoLimiteFreemium
+import br.com.raevan.treinoria.nucleo.monetizacao.GerenciadorMonetizacao
 import br.com.raevan.treinoria.nucleo.tema.SuperficieCard
 import br.com.raevan.treinoria.nucleo.tema.VerdeEsmeralda
 import io.github.jan.supabase.auth.auth
@@ -61,14 +68,43 @@ fun EstruturaNavegacaoPrincipal() {
             try { GerenciadorSessao.obterInstancia().obterRoleSalva() } catch (_: Exception) { "athlete" }
         )
     }
+    var perfilUsuario by remember { mutableStateOf<PerfilDto?>(RepositorioTreinoria.cachePerfil) }
+    var exibirModalUpgradeFreemium by remember { mutableStateOf(false) }
 
     LaunchedEffect(rotaAtual) {
         try {
             val p = RepositorioTreinoria.carregarPerfil()
             if (p != null) {
+                perfilUsuario = p
                 roleUsuario = p.accountRole
             }
         } catch (_: Throwable) {}
+    }
+
+    val isPro = remember(perfilUsuario, roleUsuario) {
+        GerenciadorMonetizacao.ehUsuarioPro(
+            subscriptionStatus = perfilUsuario?.subscriptionStatus,
+            subscriptionPlan = perfilUsuario?.subscriptionPlan,
+            accountRole = perfilUsuario?.accountRole ?: roleUsuario,
+            context = contexto
+        )
+    }
+
+    if (exibirModalUpgradeFreemium) {
+        DialogoLimiteFreemium(
+            recursoNome = "TreinorIA IA & Recursos PRO",
+            descricaoLimite = "Você está no Plano Gratuito (Com Anúncios). Assista a um anúncio premiado para ganhar +2 usos extras em Câmera 3D e Nutrição IA hoje, ou faça upgrade para o TreinorIA PRO!",
+            onAssistirAnuncioRewarded = {
+                GerenciadorMonetizacao.liberarRecompensaCameraIa(contexto, 2)
+                GerenciadorMonetizacao.liberarRecompensaNutricaoIa(contexto, 2)
+                GerenciadorMonetizacao.liberarRecompensaConstrutorIa(contexto, 2)
+                exibirModalUpgradeFreemium = false
+            },
+            onAssinarPro = {
+                exibirModalUpgradeFreemium = false
+            },
+            onFechar = { exibirModalUpgradeFreemium = false }
+        )
     }
 
     LaunchedEffect(Unit) {
@@ -119,55 +155,62 @@ fun EstruturaNavegacaoPrincipal() {
         modifier = Modifier.fillMaxSize(),
         bottomBar = {
             if (rotaAtual != DestinoNavegacao.Login.rota && rotaAtual != DestinoNavegacao.DesbloqueioBiometrico.rota) {
-                NavigationBar(
-                    containerColor = SuperficieCard
-                ) {
-                    DestinoNavegacao.itensBarraInferior.forEach { destino ->
-                        val estaSelecionado = rotaAtual == destino.rota
-                        val tituloAba = if (destino == DestinoNavegacao.PersonalHub) {
-                            if (ehPersonal) "Personal" else "Desempenho"
-                        } else {
-                            destino.titulo
-                        }
-                        val iconeAba = if (destino == DestinoNavegacao.PersonalHub) {
-                            if (ehPersonal) Icons.Default.Groups else Icons.Default.TrendingUp
-                        } else {
-                            destino.icone
-                        }
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    BannerAnuncioFreemium(
+                        isPro = isPro,
+                        onUpgradeClick = { exibirModalUpgradeFreemium = true },
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                    )
+                    NavigationBar(
+                        containerColor = SuperficieCard
+                    ) {
+                        DestinoNavegacao.itensBarraInferior.forEach { destino ->
+                            val estaSelecionado = rotaAtual == destino.rota
+                            val tituloAba = if (destino == DestinoNavegacao.PersonalHub) {
+                                if (ehPersonal) "Personal" else "Desempenho"
+                            } else {
+                                destino.titulo
+                            }
+                            val iconeAba = if (destino == DestinoNavegacao.PersonalHub) {
+                                if (ehPersonal) Icons.Default.Groups else Icons.Default.TrendingUp
+                            } else {
+                                destino.icone
+                            }
 
-                        NavigationBarItem(
-                            selected = estaSelecionado,
-                            onClick = {
-                                if (rotaAtual != destino.rota) {
-                                    controladorNavegacao.navigate(destino.rota) {
-                                        popUpTo(controladorNavegacao.graph.findStartDestination().id) {
-                                            saveState = true
+                            NavigationBarItem(
+                                selected = estaSelecionado,
+                                onClick = {
+                                    if (rotaAtual != destino.rota) {
+                                        controladorNavegacao.navigate(destino.rota) {
+                                            popUpTo(controladorNavegacao.graph.findStartDestination().id) {
+                                                saveState = true
+                                            }
+                                            launchSingleTop = true
+                                            restoreState = true
                                         }
-                                        launchSingleTop = true
-                                        restoreState = true
                                     }
-                                }
-                            },
-                            icon = {
-                                Icon(
-                                    imageVector = iconeAba,
-                                    contentDescription = tituloAba
+                                },
+                                icon = {
+                                    Icon(
+                                        imageVector = iconeAba,
+                                        contentDescription = tituloAba
+                                    )
+                                },
+                                label = {
+                                    Text(
+                                        text = tituloAba,
+                                        fontSize = 10.sp,
+                                        fontWeight = if (estaSelecionado) FontWeight.Bold else FontWeight.Normal,
+                                        maxLines = 1
+                                    )
+                                },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = VerdeEsmeralda,
+                                    selectedTextColor = VerdeEsmeralda,
+                                    indicatorColor = VerdeEsmeralda.copy(alpha = 0.16f)
                                 )
-                            },
-                            label = {
-                                Text(
-                                    text = tituloAba,
-                                    fontSize = 10.sp,
-                                    fontWeight = if (estaSelecionado) FontWeight.Bold else FontWeight.Normal,
-                                    maxLines = 1
-                                )
-                            },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = VerdeEsmeralda,
-                                selectedTextColor = VerdeEsmeralda,
-                                indicatorColor = VerdeEsmeralda.copy(alpha = 0.16f)
                             )
-                        )
+                        }
                     }
                 }
             }

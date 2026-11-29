@@ -25,6 +25,8 @@ import br.com.raevan.treinoria.dados.repositorios.RepositorioTreinoria
 import br.com.raevan.treinoria.dados.repositorios.StatusMuscularInfo
 import br.com.raevan.treinoria.dados.sessao.GerenciadorSessao
 import br.com.raevan.treinoria.nucleo.componentes.MapaCorporalFadigaCard
+import br.com.raevan.treinoria.nucleo.monetizacao.DialogoLimiteFreemium
+import br.com.raevan.treinoria.nucleo.monetizacao.GerenciadorMonetizacao
 import br.com.raevan.treinoria.nucleo.tema.*
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -119,6 +121,31 @@ fun TelaPersonalEConstrutor() {
     val ehPersonalOuAcademia = remember(perfil, roleSalvoLocal) {
         val role = (perfil?.accountRole ?: roleSalvoLocal).lowercase()
         role == "trainer" || role == "gym" || role == "admin"
+    }
+    val isPro = remember(perfil, ehPersonalOuAcademia) {
+        ehPersonalOuAcademia || GerenciadorMonetizacao.ehUsuarioPro(perfil, contexto)
+    }
+    var exibirDialogoLimiteFichasIa by remember { mutableStateOf(false) }
+
+    if (exibirDialogoLimiteFichasIa) {
+        DialogoLimiteFreemium(
+            recursoNome = "Construtor de Treinos IA",
+            descricaoLimite = "O Plano Gratuito permite até 2 fichas ativas simultâneas. Assista a um anúncio premiado para desbloquear +2 fichas extras hoje ou assine o TreinorIA PRO para criar fichas ilimitadas!",
+            onAssistirAnuncioRewarded = {
+                GerenciadorMonetizacao.liberarRecompensaConstrutorIa(contexto, 2)
+                exibirDialogoLimiteFichasIa = false
+                alunoAlvoPrescricao = null
+                exerciciosEscolhidosIds.clear()
+                explicacaoIaFicha = null
+                exibirModalNovaFicha = true
+            },
+            onAssinarPro = {
+                exibirDialogoLimiteFichasIa = false
+            },
+            onFechar = {
+                exibirDialogoLimiteFichasIa = false
+            }
+        )
     }
 
     var exibirModalNovaFicha by remember { mutableStateOf(false) }
@@ -1217,6 +1244,10 @@ fun TelaPersonalEConstrutor() {
             item {
                 Button(
                     onClick = {
+                        if (!GerenciadorMonetizacao.podeUsarConstrutorFichasIa(contexto, isPro, minhasFichas.size)) {
+                            exibirDialogoLimiteFichasIa = true
+                            return@Button
+                        }
                         alunoAlvoPrescricao = null
                         exerciciosEscolhidosIds.clear()
                         explicacaoIaFicha = null

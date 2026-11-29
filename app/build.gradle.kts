@@ -7,16 +7,20 @@ plugins {
 
 android {
     namespace = "br.com.raevan.treinoria"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "br.com.raevan.treinoria"
         minSdk = 29
-        targetSdk = 35
-        versionCode = 22
-        versionName = "2.11.0-pro"
+        targetSdk = 36
+        versionCode = 23
+        versionName = "2.12.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        ndk {
+            debugSymbolLevel = "SYMBOL_TABLE"
+        }
     }
 
     signingConfigs {

@@ -32,6 +32,9 @@ import androidx.compose.ui.unit.sp
 import br.com.raevan.treinoria.dados.remoto.dto.*
 import br.com.raevan.treinoria.dados.repositorios.ComparacaoShapeIaResultado
 import br.com.raevan.treinoria.dados.repositorios.RepositorioTreinoria
+import br.com.raevan.treinoria.nucleo.monetizacao.BadgePlanoAssinatura
+import br.com.raevan.treinoria.nucleo.monetizacao.DialogoLimiteFreemium
+import br.com.raevan.treinoria.nucleo.monetizacao.GerenciadorMonetizacao
 import br.com.raevan.treinoria.nucleo.notificacoes.GerenciadorNotificacoes
 import br.com.raevan.treinoria.nucleo.saude.GerenciadorHealthConnect
 import br.com.raevan.treinoria.nucleo.tema.*
@@ -83,6 +86,34 @@ fun TelaNutricaoEvolucao(
     var fotoCapturadaBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var analisandoPrato by remember { mutableStateOf(false) }
     var mensagemScanner by remember { mutableStateOf<String?>(null) }
+
+    val isPro = remember(perfil) {
+        GerenciadorMonetizacao.ehUsuarioPro(perfil, contexto)
+    }
+    var exibirDialogoLimiteNutricaoIa by remember { mutableStateOf(false) }
+    var contadorRefreshCotaNutri by remember { mutableStateOf(0) }
+    val restantesNutricaoIa = remember(isPro, contadorRefreshCotaNutri, refeicoes.size) {
+        GerenciadorMonetizacao.obterRestantesNutricaoIa(contexto, isPro)
+    }
+
+    if (exibirDialogoLimiteNutricaoIa) {
+        DialogoLimiteFreemium(
+            recursoNome = "Nutrição IA (Análise de Refeição por IA)",
+            descricaoLimite = "No Plano Gratuito você possui 2 análises nutricionais por IA gratuitas por dia. Assista a um anúncio premiado para desbloquear +2 análises gratuitas agora ou faça upgrade para o TreinorIA PRO!",
+            onAssistirAnuncioRewarded = {
+                GerenciadorMonetizacao.liberarRecompensaNutricaoIa(contexto, 2)
+                contadorRefreshCotaNutri += 1
+                exibirDialogoLimiteNutricaoIa = false
+                mensagemScanner = "🎁 +2 análises gratuitas de Nutrição IA liberadas hoje! Toque em Analisar para continuar."
+            },
+            onAssinarPro = {
+                exibirDialogoLimiteNutricaoIa = false
+            },
+            onFechar = {
+                exibirDialogoLimiteNutricaoIa = false
+            }
+        )
+    }
 
     val cameraPratoLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicturePreview()
@@ -492,11 +523,30 @@ fun TelaNutricaoEvolucao(
             item {
                 Surface(shape = RoundedCornerShape(18.dp), color = SuperficieCard, modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(
-                            "📸 Scanner Nutricional IA (Foto do Prato ou Texto)",
-                            fontWeight = FontWeight.Black,
-                            fontSize = 16.sp
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "📸 Scanner Nutricional IA",
+                                fontWeight = FontWeight.Black,
+                                fontSize = 15.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            BadgePlanoAssinatura(
+                                isPro = isPro,
+                                onClick = { if (!isPro) exibirDialogoLimiteNutricaoIa = true }
+                            )
+                        }
+                        if (!isPro) {
+                            Text(
+                                text = "⚡ Plano Free: $restantesNutricaoIa análise(s) IA gratuita(s) restante(s) hoje (toque no selo p/ +2 usos grátis)",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = AmbarDestaque
+                            )
+                        }
 
                         // Seletor do Tipo de Refeição
                         FlowRow(
@@ -582,6 +632,12 @@ fun TelaNutricaoEvolucao(
                         Button(
                             enabled = !analisandoPrato && (fotoCapturadaBitmap != null || descricaoPrato.isNotBlank()),
                             onClick = {
+                                if (!GerenciadorMonetizacao.podeUsarNutricaoIa(contexto, isPro)) {
+                                    exibirDialogoLimiteNutricaoIa = true
+                                    return@Button
+                                }
+                                GerenciadorMonetizacao.registrarUsoNutricaoIa(contexto)
+                                contadorRefreshCotaNutri += 1
                                 analisandoPrato = true
                                 mensagemScanner = null
                                 escopo.launch {

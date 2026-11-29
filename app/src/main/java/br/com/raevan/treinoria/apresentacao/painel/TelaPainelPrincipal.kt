@@ -45,6 +45,9 @@ import br.com.raevan.treinoria.nucleo.atualizacao.GerenciadorAtualizacaoApp
 import br.com.raevan.treinoria.nucleo.atualizacao.InfoVersaoRemota
 import br.com.raevan.treinoria.nucleo.componentes.DialogoVideoExercicioNativo
 import br.com.raevan.treinoria.nucleo.componentes.MapaCorporalFadigaCard
+import br.com.raevan.treinoria.nucleo.monetizacao.BadgePlanoAssinatura
+import br.com.raevan.treinoria.nucleo.monetizacao.DialogoLimiteFreemium
+import br.com.raevan.treinoria.nucleo.monetizacao.GerenciadorMonetizacao
 import br.com.raevan.treinoria.nucleo.notificacoes.GerenciadorNotificacoes
 import br.com.raevan.treinoria.nucleo.saude.GerenciadorHealthConnect
 import br.com.raevan.treinoria.nucleo.saude.ResumoSaudeDiaria
@@ -434,6 +437,35 @@ fun TelaPainelPrincipal(
         )
     }
 
+    val isPro = remember(perfil) {
+        GerenciadorMonetizacao.ehUsuarioPro(perfil, contexto)
+    }
+    var exibirDialogoFreemiumHome by remember { mutableStateOf(false) }
+    var contadorRefreshCotas by remember { mutableStateOf(0) }
+    val restantesCameraIa = remember(isPro, contadorRefreshCotas) {
+        GerenciadorMonetizacao.obterRestantesCameraIa(contexto, isPro)
+    }
+    val restantesNutricaoIa = remember(isPro, contadorRefreshCotas) {
+        GerenciadorMonetizacao.obterRestantesNutricaoIa(contexto, isPro)
+    }
+
+    if (exibirDialogoFreemiumHome) {
+        DialogoLimiteFreemium(
+            recursoNome = "Cotas Diárias de IA (Câmera 3D & Nutrição)",
+            descricaoLimite = "No Plano Gratuito você recebe 1 sessão de Câmera Biomecânica 3D e 2 análises nutricionais IA por dia. Assista a um vídeo premiado para ganhar +2 usos extras hoje ou assine o TreinorIA PRO!",
+            onAssistirAnuncioRewarded = {
+                GerenciadorMonetizacao.liberarRecompensaCameraIa(contexto, 2)
+                GerenciadorMonetizacao.liberarRecompensaNutricaoIa(contexto, 2)
+                contadorRefreshCotas += 1
+                exibirDialogoFreemiumHome = false
+            },
+            onAssinarPro = {
+                exibirDialogoFreemiumHome = false
+            },
+            onFechar = { exibirDialogoFreemiumHome = false }
+        )
+    }
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -511,6 +543,24 @@ fun TelaPainelPrincipal(
                                     fontSize = 11.sp,
                                     color = CianoNeon
                                 )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    BadgePlanoAssinatura(
+                                        isPro = isPro,
+                                        onClick = { if (!isPro) exibirDialogoFreemiumHome = true }
+                                    )
+                                    if (!isPro) {
+                                        Text(
+                                            text = "🎥 ${restantesCameraIa}x • 🍽️ ${restantesNutricaoIa}x hoje",
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = AmbarDestaque
+                                        )
+                                    }
+                                }
                             }
                         }
                         IconButton(

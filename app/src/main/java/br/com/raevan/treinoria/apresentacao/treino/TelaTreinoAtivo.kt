@@ -53,6 +53,8 @@ import br.com.raevan.treinoria.nucleo.componentes.DialogoVerificacaoHumorPosTrei
 import br.com.raevan.treinoria.nucleo.componentes.GeradorCardTreinoStories
 import br.com.raevan.treinoria.nucleo.componentes.PlayerVideoNativoCard
 import br.com.raevan.treinoria.nucleo.componentes.ResumoExercicioCard
+import br.com.raevan.treinoria.nucleo.monetizacao.DialogoLimiteFreemium
+import br.com.raevan.treinoria.nucleo.monetizacao.GerenciadorMonetizacao
 import br.com.raevan.treinoria.nucleo.notificacoes.GerenciadorNotificacoes
 import br.com.raevan.treinoria.nucleo.saude.GerenciadorHealthConnect
 import br.com.raevan.treinoria.nucleo.tema.*
@@ -192,6 +194,21 @@ fun TelaTreinoAtivo(
     var vozAtiva by remember { mutableStateOf(true) }
 
     var indiceSerieCameraAoVivoIa by remember { mutableStateOf<Int?>(null) }
+    val isPro = remember(perfil) {
+        GerenciadorMonetizacao.ehUsuarioPro(perfil, contexto)
+    }
+    var exibirDialogoLimiteCameraIa by remember { mutableStateOf(false) }
+    var indiceSeriePendenteCameraIa by remember { mutableStateOf<Int?>(null) }
+
+    val solicitarAberturaCameraIa = { idxAlvo: Int ->
+        if (GerenciadorMonetizacao.podeUsarCameraIa(contexto, isPro)) {
+            GerenciadorMonetizacao.registrarUsoCameraIa(contexto)
+            indiceSerieCameraAoVivoIa = idxAlvo
+        } else {
+            indiceSeriePendenteCameraIa = idxAlvo
+            exibirDialogoLimiteCameraIa = true
+        }
+    }
 
     var indiceSerieTelaInteira by remember { mutableStateOf<Int?>(null) }
     var faseTelaInteira by remember { mutableStateOf(FaseExecucaoTelaInteira.EXECUTANDO_REPETICOES) }
@@ -397,6 +414,30 @@ fun TelaTreinoAtivo(
             }
         }
         listaPrs
+    }
+
+    if (exibirDialogoLimiteCameraIa) {
+        DialogoLimiteFreemium(
+            recursoNome = "Câmera Biomecânica 3D (Coach IA Ao Vivo)",
+            descricaoLimite = "No Plano Gratuito você tem 1 sessão gratuita por dia na Câmera Biomecânica 3D. Assista a um anúncio premiado para desbloquear +2 sessões gratuitas hoje ou faça upgrade para o TreinorIA PRO!",
+            onAssistirAnuncioRewarded = {
+                GerenciadorMonetizacao.liberarRecompensaCameraIa(contexto, 2)
+                exibirDialogoLimiteCameraIa = false
+                val pendente = indiceSeriePendenteCameraIa
+                indiceSeriePendenteCameraIa = null
+                if (pendente != null && pendente in seriesEstado.indices) {
+                    GerenciadorMonetizacao.registrarUsoCameraIa(contexto)
+                    indiceSerieCameraAoVivoIa = pendente
+                }
+            },
+            onAssinarPro = {
+                exibirDialogoLimiteCameraIa = false
+            },
+            onFechar = {
+                exibirDialogoLimiteCameraIa = false
+                indiceSeriePendenteCameraIa = null
+            }
+        )
     }
 
     if (indiceSerieCameraAoVivoIa != null) {
@@ -2485,7 +2526,7 @@ fun TelaTreinoAtivo(
                                                 val serieNaoConcluida = seriesDoExercicio.firstOrNull { !it.completed } ?: seriesDoExercicio.firstOrNull()
                                                 if (serieNaoConcluida != null) {
                                                     val idxAlvo = seriesEstado.indexOf(serieNaoConcluida)
-                                                    if (idxAlvo >= 0) indiceSerieCameraAoVivoIa = idxAlvo
+                                                    if (idxAlvo >= 0) solicitarAberturaCameraIa(idxAlvo)
                                                 }
                                             }
                                     ) {
@@ -2702,7 +2743,7 @@ fun TelaTreinoAtivo(
                                                             .height(34.dp)
                                                             .clickable {
                                                                 if (idxGlobal >= 0) {
-                                                                    indiceSerieCameraAoVivoIa = idxGlobal
+                                                                    solicitarAberturaCameraIa(idxGlobal)
                                                                 }
                                                             }
                                                     ) {
