@@ -573,10 +573,7 @@ fun DialogoLimiteFreemium(
                             color = AmbarDestaque
                         )
                         Text(
-                            text = "• Câmera Biomecânica 3D ilimitada
-• Scanner e Nutrição IA ilimitados
-• Construtor de Fichas IA sem limite
-• 100% Sem Anúncios (Cancele quando quiser na Google Play)",
+                            text = "• Câmera Biomecânica 3D ilimitada\n• Scanner e Nutrição IA ilimitados\n• Construtor de Fichas IA sem limite\n• 100% Sem Anúncios (Cancele quando quiser na Google Play)",
                             fontSize = 11.sp,
                             color = TextoPrimario
                         )
