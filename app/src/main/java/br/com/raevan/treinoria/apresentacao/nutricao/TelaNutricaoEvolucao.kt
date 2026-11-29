@@ -87,11 +87,14 @@ fun TelaNutricaoEvolucao(
     var analisandoPrato by remember { mutableStateOf(false) }
     var mensagemScanner by remember { mutableStateOf<String?>(null) }
 
-    val isPro = remember(perfil) {
-        GerenciadorMonetizacao.ehUsuarioPro(perfil, contexto)
-    }
     var exibirDialogoLimiteNutricaoIa by remember { mutableStateOf(false) }
     var contadorRefreshCotaNutri by remember { mutableStateOf(0) }
+    val diasTrialPro = remember(perfil, contadorRefreshCotaNutri) {
+        GerenciadorMonetizacao.diasRestantesTrialPro(perfil, contexto)
+    }
+    val isPro = remember(perfil, contadorRefreshCotaNutri) {
+        GerenciadorMonetizacao.ehUsuarioPro(perfil, contexto)
+    }
     val restantesNutricaoIa = remember(isPro, contadorRefreshCotaNutri, refeicoes.size) {
         GerenciadorMonetizacao.obterRestantesNutricaoIa(contexto, isPro)
     }
@@ -536,15 +539,23 @@ fun TelaNutricaoEvolucao(
                             )
                             BadgePlanoAssinatura(
                                 isPro = isPro,
-                                onClick = { if (!isPro) exibirDialogoLimiteNutricaoIa = true }
+                                diasTrialRestantes = diasTrialPro,
+                                onClick = { exibirDialogoLimiteNutricaoIa = true }
                             )
                         }
                         if (!isPro) {
                             Text(
-                                text = "⚡ Plano Free: $restantesNutricaoIa análise(s) IA gratuita(s) restante(s) hoje (toque no selo p/ +2 usos grátis)",
+                                text = "⚡ Plano Free: $restantesNutricaoIa análise(s) IA gratuita(s) restante(s) hoje (toque no selo p/ 7 dias PRO grátis)",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = AmbarDestaque
+                            )
+                        } else if (diasTrialPro > 0) {
+                            Text(
+                                text = "✨ 7 Dias Grátis do PRO Ativo ($diasTrialPro dias restantes) • Nutrição IA Ilimitada",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = VerdeEsmeraldaClaro
                             )
                         }
 

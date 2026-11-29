@@ -46,6 +46,7 @@ import br.com.raevan.treinoria.nucleo.atualizacao.InfoVersaoRemota
 import br.com.raevan.treinoria.nucleo.componentes.DialogoVideoExercicioNativo
 import br.com.raevan.treinoria.nucleo.componentes.MapaCorporalFadigaCard
 import br.com.raevan.treinoria.nucleo.monetizacao.BadgePlanoAssinatura
+import br.com.raevan.treinoria.nucleo.monetizacao.BannerAnuncioFreemium
 import br.com.raevan.treinoria.nucleo.monetizacao.DialogoLimiteFreemium
 import br.com.raevan.treinoria.nucleo.monetizacao.GerenciadorMonetizacao
 import br.com.raevan.treinoria.nucleo.notificacoes.GerenciadorNotificacoes
@@ -437,11 +438,14 @@ fun TelaPainelPrincipal(
         )
     }
 
-    val isPro = remember(perfil) {
-        GerenciadorMonetizacao.ehUsuarioPro(perfil, contexto)
-    }
     var exibirDialogoFreemiumHome by remember { mutableStateOf(false) }
     var contadorRefreshCotas by remember { mutableStateOf(0) }
+    val diasTrialPro = remember(perfil, contadorRefreshCotas) {
+        GerenciadorMonetizacao.diasRestantesTrialPro(perfil, contexto)
+    }
+    val isPro = remember(perfil, contadorRefreshCotas) {
+        GerenciadorMonetizacao.ehUsuarioPro(perfil, contexto)
+    }
     val restantesCameraIa = remember(isPro, contadorRefreshCotas) {
         GerenciadorMonetizacao.obterRestantesCameraIa(contexto, isPro)
     }
@@ -451,8 +455,12 @@ fun TelaPainelPrincipal(
 
     if (exibirDialogoFreemiumHome) {
         DialogoLimiteFreemium(
-            recursoNome = "Cotas Diárias de IA (Câmera 3D & Nutrição)",
-            descricaoLimite = "No Plano Gratuito você recebe 1 sessão de Câmera Biomecânica 3D e 2 análises nutricionais IA por dia. Assista a um vídeo premiado para ganhar +2 usos extras hoje ou assine o TreinorIA PRO!",
+            recursoNome = "TreinorIA PRO • 7 Dias Grátis c/ IA",
+            descricaoLimite = if (diasTrialPro > 0) {
+                "Seu período de 7 Dias Grátis do TreinorIA PRO está ATIVO ($diasTrialPro dia(s) restante(s))! Você tem acesso 100% liberado à Câmera Biomecânica 3D, Nutrição IA e Construtor de Treinos IA sem anúncios."
+            } else {
+                "Ative seus 7 Dias Grátis do TreinorIA PRO com acesso total à IA, ou assista a um vídeo premiado para liberar +2 usos gratuitos hoje!"
+            },
             onAssistirAnuncioRewarded = {
                 GerenciadorMonetizacao.liberarRecompensaCameraIa(contexto, 2)
                 GerenciadorMonetizacao.liberarRecompensaNutricaoIa(contexto, 2)
@@ -550,7 +558,8 @@ fun TelaPainelPrincipal(
                                 ) {
                                     BadgePlanoAssinatura(
                                         isPro = isPro,
-                                        onClick = { if (!isPro) exibirDialogoFreemiumHome = true }
+                                        diasTrialRestantes = diasTrialPro,
+                                        onClick = { exibirDialogoFreemiumHome = true }
                                     )
                                     if (!isPro) {
                                         Text(
@@ -558,6 +567,13 @@ fun TelaPainelPrincipal(
                                             fontSize = 10.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = AmbarDestaque
+                                        )
+                                    } else if (diasTrialPro > 0) {
+                                        Text(
+                                            text = "IA 100% Liberada ✨",
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = VerdeEsmeraldaClaro
                                         )
                                     }
                                 }
@@ -619,6 +635,11 @@ fun TelaPainelPrincipal(
                             fontWeight = FontWeight.Bold
                         )
                     }
+
+                    BannerAnuncioFreemium(
+                        isPro = isPro,
+                        onUpgradeClick = { exibirDialogoFreemiumHome = true }
+                    )
                 }
             }
         }

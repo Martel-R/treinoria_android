@@ -27,10 +27,12 @@ import br.com.raevan.treinoria.dados.remoto.dto.PerfilDto
 import br.com.raevan.treinoria.nucleo.tema.*
 import kotlinx.coroutines.delay
 import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 
 object GerenciadorMonetizacao {
     private const val PREFS_NAME = "treinoria_monetizacao_freemium"
     private const val KEY_DATA_ULTIMO_RESET = "data_ultimo_reset"
+    private const val KEY_DATA_INICIO_TRIAL_7D = "data_inicio_trial_pro_7d"
     private const val KEY_USOS_CAMERA_HOJE = "usos_camera_ia_hoje"
     private const val KEY_BONUS_CAMERA_HOJE = "bonus_camera_ia_hoje"
     private const val KEY_USOS_NUTRICAO_HOJE = "usos_nutricao_ia_hoje"
@@ -38,6 +40,7 @@ object GerenciadorMonetizacao {
     private const val KEY_BONUS_FICHAS_HOJE = "bonus_fichas_ia_hoje"
     private const val KEY_OVERRIDE_PRO_LOCAL = "override_pro_local"
 
+    const val DIAS_TRIAL_GRATIS_PRO = 7
     const val LIMITE_BASE_CAMERA_FREE = 1
     const val LIMITE_BASE_NUTRICAO_FREE = 2
     const val LIMITE_BASE_FICHAS_FREE = 2
@@ -54,34 +57,77 @@ object GerenciadorMonetizacao {
     private fun garantirResetDiario(sp: SharedPreferences) {
         val hoje = LocalDate.now().toString()
         val salvo = sp.getString(KEY_DATA_ULTIMO_RESET, null)
-        if (salvo != hoje) {
-            sp.edit()
-                .putString(KEY_DATA_ULTIMO_RESET, hoje)
-                .putInt(KEY_USOS_CAMERA_HOJE, 0)
-                .putInt(KEY_BONUS_CAMERA_HOJE, 0)
-                .putInt(KEY_USOS_NUTRICAO_HOJE, 0)
-                .putInt(KEY_BONUS_NUTRICAO_HOJE, 0)
-                .putInt(KEY_BONUS_FICHAS_HOJE, 0)
-                .apply()
+        val inicioTrial = sp.getString(KEY_DATA_INICIO_TRIAL_7D, null)
+        if (salvo != hoje || inicioTrial == null) {
+            val editor = sp.edit()
+            if (inicioTrial == null) {
+                // Todo usuário já recebe automaticamente 7 dias grátis do PRO com acesso total à IA!
+                editor.putString(KEY_DATA_INICIO_TRIAL_7D, hoje)
+            }
+            if (salvo != hoje) {
+                editor
+                    .putString(KEY_DATA_ULTIMO_RESET, hoje)
+                    .putInt(KEY_USOS_CAMERA_HOJE, 0)
+                    .putInt(KEY_BONUS_CAMERA_HOJE, 0)
+                    .putInt(KEY_USOS_NUTRICAO_HOJE, 0)
+                    .putInt(KEY_BONUS_NUTRICAO_HOJE, 0)
+                    .putInt(KEY_BONUS_FICHAS_HOJE, 0)
+            }
+            editor.apply()
         }
     }
 
     /**
-     * Verifica se o usuário é PRO / Sem Anúncios:
-     * - subscriptionStatus == "active"
-     * - subscriptionPlan contém "pro", "vip", "premium", "personal"
-     * - accountRole == "trainer" (ou "gym" / "admin")
+     * Ativa ou renova os 7 dias grátis do TreinorIA PRO com acesso liberado a todos os recursos de IA.
      */
-    fun ehUsuarioPro(perfil: PerfilDto?, context: Context? = null): Boolean {
-        return ehUsuarioPro(
-            subscriptionStatus = perfil?.subscriptionStatus,
-            subscriptionPlan = perfil?.subscriptionPlan,
-            accountRole = perfil?.accountRole,
-            context = context
-        )
+    fun ativarSeteDiasGratisPro(context: Context) {
+        val sp = prefs(context)
+        sp.edit()
+            .putString(KEY_DATA_INICIO_TRIAL_7D, LocalDate.now().toString())
+            .apply()
     }
 
-    fun ehUsuarioPro(
+    /**
+     * Calcula quantos dias restam do Teste Grátis de 7 Dias do PRO (com acesso total à IA).
+     * Retorna um valor entre 1 e 7 se estiver ativo, ou 0 se já tiver expirado.
+     */
+    fun diasRestantesTrialPro(
+        perfil: PerfilDto? = null,
+        context: Context? = null
+    ): Int {
+        val hoje = LocalDate.now()
+
+        // 1. Verifica trialEndsAt remoto do perfil (se existir e estiver no futuro)
+        val trialEndsIso = perfil?.trialEndsAt?.take(10)
+        if (!trialEndsIso.isNullOrBlank()) {
+            try {
+                val dataFimRemota = LocalDate.parse(trialEndsIso)
+                val diff = ChronoUnit.DAYS.between(hoje, dataFimRemota).toInt() + 1
+                if (diff > 0) {
+                    return diff.coerceAtMost(DIAS_TRIAL_GRATIS_PRO)
+                }
+            } catch (_: Throwable) {}
+        }
+
+        // 2. Verifica os 7 dias grátis locais no dispositivo
+        if (context != null) {
+            try {
+                val sp = prefs(context)
+                val inicioStr = sp.getString(KEY_DATA_INICIO_TRIAL_7D, null) ?: hoje.toString()
+                val dataInicio = LocalDate.parse(inicioStr.take(10))
+                val diasPassados = ChronoUnit.DAYS.between(dataInicio, hoje).toInt().coerceAtLeast(0)
+                val restantes = DIAS_TRIAL_GRATIS_PRO - diasPassados
+                if (restantes > 0) {
+                    return restantes.coerceIn(1, DIAS_TRIAL_GRATIS_PRO)
+                }
+            } catch (_: Throwable) {
+                return DIAS_TRIAL_GRATIS_PRO
+            }
+        }
+        return 0
+    }
+
+    fun ehAssinanteProDefinitivo(
         subscriptionStatus: String?,
         subscriptionPlan: String?,
         accountRole: String?,
@@ -112,6 +158,44 @@ object GerenciadorMonetizacao {
             return true
         }
         return false
+    }
+
+    /**
+     * Verifica se o usuário tem acesso PRO / Sem Anúncios e IA Ilimitada:
+     * - Assinatura PRO ativa / Personal Trainer
+     * - OU está dentro dos 7 Dias Grátis do PRO (com acesso total à IA liberado!)
+     */
+    fun ehUsuarioPro(perfil: PerfilDto?, context: Context? = null): Boolean {
+        if (
+            ehAssinanteProDefinitivo(
+                subscriptionStatus = perfil?.subscriptionStatus,
+                subscriptionPlan = perfil?.subscriptionPlan,
+                accountRole = perfil?.accountRole,
+                context = context
+            )
+        ) {
+            return true
+        }
+        return diasRestantesTrialPro(perfil = perfil, context = context) > 0
+    }
+
+    fun ehUsuarioPro(
+        subscriptionStatus: String?,
+        subscriptionPlan: String?,
+        accountRole: String?,
+        context: Context? = null
+    ): Boolean {
+        if (
+            ehAssinanteProDefinitivo(
+                subscriptionStatus = subscriptionStatus,
+                subscriptionPlan = subscriptionPlan,
+                accountRole = accountRole,
+                context = context
+            )
+        ) {
+            return true
+        }
+        return diasRestantesTrialPro(perfil = null, context = context) > 0
     }
 
     // =========================================================================
@@ -243,21 +327,37 @@ private val ANUNCIOS_FALLBACK_NATIVOS = listOf(
 )
 
 /**
- * Badge compacto indicando o status do plano atual: "PRO 👑" vs "FREE (Com Anúncios)"
+ * Badge compacto indicando o status do plano atual:
+ * - "PRO 👑" (assinante PRO ativo)
+ * - "PRO • 7 DIAS GRÁTIS (Xd) 👑" (teste grátis de 7 dias com IA liberada)
+ * - "FREE • 7d PRO Grátis" (plano gratuito)
  */
 @Composable
 fun BadgePlanoAssinatura(
     isPro: Boolean,
+    diasTrialRestantes: Int = 0,
     onClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val emTrial7d = isPro && diasTrialRestantes > 0
+    val corDestaque = when {
+        emTrial7d -> VerdeEsmeralda
+        isPro -> AmbarDestaque
+        else -> CianoNeon
+    }
+    val textoBadge = when {
+        emTrial7d -> "PRO • 7 DIAS GRÁTIS (${diasTrialRestantes}d) 👑"
+        isPro -> "PRO 👑"
+        else -> "FREE • Testar 7d PRO"
+    }
+
     Surface(
         shape = RoundedCornerShape(8.dp),
-        color = if (isPro) AmbarDestaque.copy(alpha = 0.20f) else SuperficieElevada,
+        color = if (isPro) corDestaque.copy(alpha = 0.18f) else SuperficieElevada,
         modifier = modifier
             .border(
                 width = 1.dp,
-                color = if (isPro) AmbarDestaque.copy(alpha = 0.6f) else BordaCard,
+                color = if (isPro) corDestaque.copy(alpha = 0.6f) else BordaCard,
                 shape = RoundedCornerShape(8.dp)
             )
             .clickable { onClick() }
@@ -270,14 +370,14 @@ fun BadgePlanoAssinatura(
             Icon(
                 imageVector = if (isPro) Icons.Default.WorkspacePremium else Icons.Default.Bolt,
                 contentDescription = null,
-                tint = if (isPro) AmbarDestaque else CianoNeon,
+                tint = corDestaque,
                 modifier = Modifier.size(12.dp)
             )
             Text(
-                text = if (isPro) "PRO 👑" else "FREE (Com Anúncios)",
+                text = textoBadge,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Black,
-                color = if (isPro) AmbarDestaque else TextoPrimario
+                color = if (isPro) corDestaque else TextoPrimario
             )
         }
     }
@@ -575,7 +675,7 @@ fun DialogoLimiteFreemium(
                     }
                 }
 
-                // Card de Upgrade PRO
+                // Card de Upgrade PRO + 7 Dias Grátis com Acesso Total à IA
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = AmbarDestaque.copy(alpha = 0.12f),
@@ -588,37 +688,59 @@ fun DialogoLimiteFreemium(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
-                            text = "👑 Seja TreinorIA PRO (Sem Anúncios)",
+                            text = "👑 TreinorIA PRO • 7 Dias Grátis com IA Liberada",
                             fontWeight = FontWeight.Black,
                             fontSize = 13.sp,
                             color = AmbarDestaque
                         )
                         Text(
-                            text = "• Câmera Biomecânica 3D ilimitada\n• Scanner Nutricional IA ilimitado\n• Construtor de Fichas IA sem limite\n• Experiência 100% livre de anúncios",
+                            text = "• 7 dias grátis com acesso total à IA\n• Câmera Biomecânica 3D ilimitada\n• Scanner Nutricional IA ilimitado\n• Construtor de Fichas IA sem limite & Zero Anúncios",
                             fontSize = 11.sp,
                             color = TextoPrimario
                         )
                         Button(
                             onClick = {
-                                GerenciadorMonetizacao.abrirCheckoutUpgradePro(contexto)
-                                onAssinarPro()
+                                GerenciadorMonetizacao.ativarSeteDiasGratisPro(contexto)
+                                onAssistirAnuncioRewarded()
                             },
                             shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = AmbarDestaque),
+                            colors = ButtonDefaults.buttonColors(containerColor = VerdeEsmeralda),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Icon(
-                                imageVector = Icons.Default.WorkspacePremium,
+                                imageVector = Icons.Default.AutoAwesome,
                                 contentDescription = null,
                                 tint = FundoAcademia,
                                 modifier = Modifier.size(17.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Fazer Upgrade para o TreinorIA PRO",
+                                text = "🎁 Ativar 7 Dias Grátis do PRO (IA Liberada)",
                                 fontWeight = FontWeight.Black,
                                 fontSize = 12.sp,
                                 color = FundoAcademia
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                GerenciadorMonetizacao.abrirCheckoutUpgradePro(contexto)
+                                onAssinarPro()
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.WorkspacePremium,
+                                contentDescription = null,
+                                tint = AmbarDestaque,
+                                modifier = Modifier.size(17.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Assinar TreinorIA PRO Definitivo",
+                                fontWeight = FontWeight.Black,
+                                fontSize = 12.sp,
+                                color = AmbarDestaque
                             )
                         }
                     }

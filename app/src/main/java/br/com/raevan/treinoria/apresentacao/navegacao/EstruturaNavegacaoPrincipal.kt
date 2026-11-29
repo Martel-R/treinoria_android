@@ -155,62 +155,55 @@ fun EstruturaNavegacaoPrincipal() {
         modifier = Modifier.fillMaxSize(),
         bottomBar = {
             if (rotaAtual != DestinoNavegacao.Login.rota && rotaAtual != DestinoNavegacao.DesbloqueioBiometrico.rota) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    BannerAnuncioFreemium(
-                        isPro = isPro,
-                        onUpgradeClick = { exibirModalUpgradeFreemium = true },
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                    )
-                    NavigationBar(
-                        containerColor = SuperficieCard
-                    ) {
-                        DestinoNavegacao.itensBarraInferior.forEach { destino ->
-                            val estaSelecionado = rotaAtual == destino.rota
-                            val tituloAba = if (destino == DestinoNavegacao.PersonalHub) {
-                                if (ehPersonal) "Personal" else "Desempenho"
-                            } else {
-                                destino.titulo
-                            }
-                            val iconeAba = if (destino == DestinoNavegacao.PersonalHub) {
-                                if (ehPersonal) Icons.Default.Groups else Icons.Default.TrendingUp
-                            } else {
-                                destino.icone
-                            }
-
-                            NavigationBarItem(
-                                selected = estaSelecionado,
-                                onClick = {
-                                    if (rotaAtual != destino.rota) {
-                                        controladorNavegacao.navigate(destino.rota) {
-                                            popUpTo(controladorNavegacao.graph.findStartDestination().id) {
-                                                saveState = true
-                                            }
-                                            launchSingleTop = true
-                                            restoreState = true
-                                        }
-                                    }
-                                },
-                                icon = {
-                                    Icon(
-                                        imageVector = iconeAba,
-                                        contentDescription = tituloAba
-                                    )
-                                },
-                                label = {
-                                    Text(
-                                        text = tituloAba,
-                                        fontSize = 10.sp,
-                                        fontWeight = if (estaSelecionado) FontWeight.Bold else FontWeight.Normal,
-                                        maxLines = 1
-                                    )
-                                },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = VerdeEsmeralda,
-                                    selectedTextColor = VerdeEsmeralda,
-                                    indicatorColor = VerdeEsmeralda.copy(alpha = 0.16f)
-                                )
-                            )
+                NavigationBar(
+                    containerColor = SuperficieCard
+                ) {
+                    DestinoNavegacao.itensBarraInferior.forEach { destino ->
+                        val estaSelecionado = rotaAtual == destino.rota
+                        val tituloAba = if (destino == DestinoNavegacao.PersonalHub) {
+                            if (ehPersonal) "Personal" else "Desempenho"
+                        } else {
+                            destino.titulo
                         }
+                        val iconeAba = if (destino == DestinoNavegacao.PersonalHub) {
+                            if (ehPersonal) Icons.Default.Groups else Icons.Default.TrendingUp
+                        } else {
+                            destino.icone
+                        }
+
+                        NavigationBarItem(
+                            selected = estaSelecionado,
+                            onClick = {
+                                if (rotaAtual != destino.rota) {
+                                    controladorNavegacao.navigate(destino.rota) {
+                                        popUpTo(controladorNavegacao.graph.findStartDestination().id) {
+                                            saveState = true
+                                        }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                }
+                            },
+                            icon = {
+                                Icon(
+                                    imageVector = iconeAba,
+                                    contentDescription = tituloAba
+                                )
+                            },
+                            label = {
+                                Text(
+                                    text = tituloAba,
+                                    fontSize = 10.sp,
+                                    fontWeight = if (estaSelecionado) FontWeight.Bold else FontWeight.Normal,
+                                    maxLines = 1
+                                )
+                            },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = VerdeEsmeralda,
+                                selectedTextColor = VerdeEsmeralda,
+                                indicatorColor = VerdeEsmeralda.copy(alpha = 0.16f)
+                            )
+                        )
                     }
                 }
             }
