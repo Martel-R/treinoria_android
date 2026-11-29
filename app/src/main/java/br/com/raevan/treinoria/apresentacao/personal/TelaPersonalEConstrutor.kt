@@ -127,27 +127,6 @@ fun TelaPersonalEConstrutor() {
     }
     var exibirDialogoLimiteFichasIa by remember { mutableStateOf(false) }
 
-    if (exibirDialogoLimiteFichasIa) {
-        DialogoLimiteFreemium(
-            recursoNome = "Construtor de Treinos IA",
-            descricaoLimite = "O Plano Gratuito permite até 2 fichas ativas simultâneas. Assista a um anúncio premiado para desbloquear +2 fichas extras hoje ou assine o TreinorIA PRO para criar fichas ilimitadas!",
-            onAssistirAnuncioRewarded = {
-                GerenciadorMonetizacao.liberarRecompensaConstrutorIa(contexto, 2)
-                exibirDialogoLimiteFichasIa = false
-                alunoAlvoPrescricao = null
-                exerciciosEscolhidosIds.clear()
-                explicacaoIaFicha = null
-                exibirModalNovaFicha = true
-            },
-            onAssinarPro = {
-                exibirDialogoLimiteFichasIa = false
-            },
-            onFechar = {
-                exibirDialogoLimiteFichasIa = false
-            }
-        )
-    }
-
     var exibirModalNovaFicha by remember { mutableStateOf(false) }
     var alunoAlvoPrescricao by remember { mutableStateOf<VinculoAlunoPersonalDto?>(null) }
     var promptGeradorIaFicha by remember {
@@ -166,6 +145,27 @@ fun TelaPersonalEConstrutor() {
     val pesosSugeridosPorExercicio = remember { mutableStateMapOf<String, Double>() }
     var salvandoFicha by remember { mutableStateOf(false) }
     var feedbackMensagem by remember { mutableStateOf<String?>(null) }
+
+    if (exibirDialogoLimiteFichasIa) {
+        DialogoLimiteFreemium(
+            recursoNome = "Construtor de Treinos IA",
+            descricaoLimite = "O Plano Gratuito permite até 2 fichas ativas simultâneas. Ative seus 7 Dias Grátis do TreinorIA PRO com IA liberada, assista a um anúncio premiado para +2 fichas extras ou assine o PRO!",
+            onAssistirAnuncioRewarded = {
+                GerenciadorMonetizacao.liberarRecompensaConstrutorIa(contexto, 2)
+                exibirDialogoLimiteFichasIa = false
+                alunoAlvoPrescricao = null
+                exerciciosEscolhidosIds.clear()
+                explicacaoIaFicha = null
+                exibirModalNovaFicha = true
+            },
+            onAssinarPro = {
+                exibirDialogoLimiteFichasIa = false
+            },
+            onFechar = {
+                exibirDialogoLimiteFichasIa = false
+            }
+        )
+    }
 
     var exibirModalNovoAluno by remember { mutableStateOf(false) }
     var nomeNovoAluno by remember { mutableStateOf("") }
