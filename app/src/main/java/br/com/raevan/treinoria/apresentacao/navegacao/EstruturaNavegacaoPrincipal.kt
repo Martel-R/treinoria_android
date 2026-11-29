@@ -32,9 +32,7 @@ import br.com.raevan.treinoria.dados.remoto.dto.FichaTreinoDto
 import br.com.raevan.treinoria.dados.remoto.dto.PerfilDto
 import br.com.raevan.treinoria.dados.repositorios.RepositorioTreinoria
 import br.com.raevan.treinoria.dados.sessao.GerenciadorSessao
-import br.com.raevan.treinoria.nucleo.atualizacao.DialogoAtualizacaoApp
 import br.com.raevan.treinoria.nucleo.atualizacao.GerenciadorAtualizacaoApp
-import br.com.raevan.treinoria.nucleo.atualizacao.InfoVersaoRemota
 import br.com.raevan.treinoria.nucleo.monetizacao.BannerAnuncioFreemium
 import br.com.raevan.treinoria.nucleo.monetizacao.DialogoLimiteFreemium
 import br.com.raevan.treinoria.nucleo.monetizacao.GerenciadorMonetizacao
@@ -49,10 +47,7 @@ fun EstruturaNavegacaoPrincipal() {
     val rotaAtual = entradaPilhaAtual?.destination?.route
 
     val contexto = LocalContext.current
-    val (versaoInstaladaCodigo, versaoInstaladaNome) = remember {
-        GerenciadorAtualizacaoApp.obterVersaoInstalada(contexto)
-    }
-    var infoAtualizacaoPendente by remember { mutableStateOf<InfoVersaoRemota?>(null) }
+
     var fichaAtivaSelecionada by remember { mutableStateOf<FichaTreinoDto?>(null) }
     var abrirCameraPreTreinoAutomatico by remember {
         mutableStateOf(
@@ -107,22 +102,11 @@ fun EstruturaNavegacaoPrincipal() {
         )
     }
 
+    // Verificação automática oficial de atualização do próprio Android / Google Play Store
     LaunchedEffect(Unit) {
         try {
-            val disponivel = GerenciadorAtualizacaoApp.verificarAtualizacaoDisponivel(contexto)
-            if (disponivel != null) {
-                infoAtualizacaoPendente = disponivel
-            }
+            GerenciadorAtualizacaoApp.verificarAtualizacaoAutomaticaGooglePlay(contexto)
         } catch (_: Throwable) {}
-    }
-
-    if (infoAtualizacaoPendente != null) {
-        DialogoAtualizacaoApp(
-            infoRemota = infoAtualizacaoPendente!!,
-            versaoInstaladaNome = versaoInstaladaNome,
-            versaoInstaladaCodigo = versaoInstaladaCodigo,
-            aoFechar = { infoAtualizacaoPendente = null }
-        )
     }
 
     val loginViewModel: LoginViewModel = viewModel()

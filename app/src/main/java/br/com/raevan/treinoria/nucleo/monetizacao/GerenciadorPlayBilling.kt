@@ -5,7 +5,9 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.util.Log
 import com.android.billingclient.api.*
+import com.google.android.gms.ads.AdError
 import com.google.android.gms.ads.AdRequest
+import com.google.android.gms.ads.FullScreenContentCallback
 import com.google.android.gms.ads.LoadAdError
 import com.google.android.gms.ads.MobileAds
 import com.google.android.gms.ads.rewarded.RewardedAd
@@ -23,7 +25,7 @@ import kotlinx.serialization.json.put
 object GerenciadorPlayBilling : PurchasesUpdatedListener {
     private const val TAG = "GerenciadorPlayBilling"
 
-    // IDs dos produtos de assinatura configurados no Google Play Console
+    // IDs dos produtos de assinatura ativos no Google Play Console
     const val SUB_ID_PRO_MENSAL = "treinoria_pro_mensal"
     const val SUB_ID_PRO_ANUAL = "treinoria_pro_anual"
 
@@ -45,6 +47,9 @@ object GerenciadorPlayBilling : PurchasesUpdatedListener {
 
     @Volatile
     private var rewardedAdCarregado: RewardedAd? = null
+
+    @Volatile
+    private var carregandoRewarded: Boolean = false
 
     private var callbackAssinaturaConcluida: (() -> Unit)? = null
 
@@ -91,12 +96,12 @@ object GerenciadorPlayBilling : PurchasesUpdatedListener {
                     consultarProdutosAssinatura()
                     verificarAssinaturasAtivas()
                 } else {
-                    Log.w(TAG, "Billing setup retornou código: ${billingResult.responseCode} - ${billingResult.debugMessage}")
+                    Log.w(TAG, "Billing setup retornou código: ${billingResult.responseCode}")
                 }
             }
 
             override fun onBillingServiceDisconnected() {
-                Log.w(TAG, "Google Play Billing desconectado. Reconectando na próxima ação.")
+                Log.w(TAG, "Google Play Billing desconectado.")
             }
         })
     }
@@ -123,7 +128,6 @@ object GerenciadorPlayBilling : PurchasesUpdatedListener {
         client.queryProductDetailsAsync(params) { billingResult, productDetailsList ->
             if (billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
                 detalhesProdutos = productDetailsList
-                Log.d(TAG, "Produtos de assinatura carregados da Google Play: ${productDetailsList.size}")
             }
         }
     }
@@ -145,9 +149,7 @@ object GerenciadorPlayBilling : PurchasesUpdatedListener {
                         processarCompraAprovada(purchase)
                     }
                 }
-                if (temAssinaturaAtiva) {
-                    appContext?.let { GerenciadorMonetizacao.definirOverrideProLocal(it, true) }
-                }
+                appContext?.let { GerenciadorMonetizacao.definirAssinaturaPlayAtiva(it, temAssinaturaAtiva) }
             }
         }
     }
@@ -171,7 +173,11 @@ object GerenciadorPlayBilling : PurchasesUpdatedListener {
         val produto = detalhesProdutos.firstOrNull { it.productId == idAlvo }
             ?: detalhesProdutos.firstOrNull()
 
-        val offerToken = produto?.subscriptionOfferDetails?.firstOrNull()?.offerToken
+        // Prioriza a oferta com 7 dias de teste grátis (trial-7-dias) quando disponível para o usuário
+        val ofertas = produto?.subscriptionOfferDetails.orEmpty()
+        val ofertaEscolhida = ofertas.firstOrNull { it.offerId == "trial-7-dias" }
+            ?: ofertas.firstOrNull()
+        val offerToken = ofertaEscolhida?.offerToken
 
         if (produto != null && !offerToken.isNullOrBlank()) {
             val productDetailsParamsList = listOf(
@@ -210,7 +216,7 @@ object GerenciadorPlayBilling : PurchasesUpdatedListener {
     private fun processarCompraAprovada(purchase: Purchase) {
         val ctx = appContext
         if (ctx != null) {
-            GerenciadorMonetizacao.definirOverrideProLocal(ctx, true)
+            GerenciadorMonetizacao.definirAssinaturaPlayAtiva(ctx, true)
         }
 
         val client = billingClient
@@ -242,7 +248,6 @@ object GerenciadorPlayBilling : PurchasesUpdatedListener {
                             eq("id", userId)
                         }
                     }
-                    Log.d(TAG, "Perfil Supabase sincronizado como PRO (active / $planoId)")
                 }
             } catch (t: Throwable) {
                 Log.w(TAG, "Não foi possível sincronizar assinatura no Supabase agora", t)
@@ -253,6 +258,8 @@ object GerenciadorPlayBilling : PurchasesUpdatedListener {
     }
 
     fun preCarregarRewardedAd(context: Context) {
+        if (carregandoRewarded || rewardedAdCarregado != null) return
+        carregandoRewarded = true
         try {
             val adRequest = AdRequest.Builder().build()
             RewardedAd.load(
@@ -262,40 +269,78 @@ object GerenciadorPlayBilling : PurchasesUpdatedListener {
                 object : RewardedAdLoadCallback() {
                     override fun onAdFailedToLoad(adError: LoadAdError) {
                         rewardedAdCarregado = null
-                        Log.d(TAG, "RewardedAd não disponível no momento (${adError.message}); fallback nativo ativo.")
+                        carregandoRewarded = false
                     }
 
                     override fun onAdLoaded(ad: RewardedAd) {
                         rewardedAdCarregado = ad
-                        Log.d(TAG, "RewardedAd do Google AdMob carregado e pronto.")
+                        carregandoRewarded = false
                     }
                 }
             )
         } catch (_: Throwable) {
             rewardedAdCarregado = null
+            carregandoRewarded = false
         }
     }
 
-    fun exibirRewardedAdSeDisponivel(
+    /**
+     * Exibe o RewardedAd oficial de produção do Google AdMob (ca-app-pub-6971120051021822/9157442236).
+     * Se ainda não estiver em cache, carrega imediatamente e abre na tela.
+     */
+    fun carregarEExibirRewardedAd(
         context: Context,
-        onRecompensaConcedida: () -> Unit
-    ): Boolean {
-        val activity = context.encontrarActivity() ?: return false
-        val ad = rewardedAdCarregado ?: run {
-            preCarregarRewardedAd(context)
-            return false
+        onRecompensaConcedida: () -> Unit,
+        onFalhaCarregamento: (String) -> Unit
+    ) {
+        val activity = context.encontrarActivity()
+        if (activity == null) {
+            onFalhaCarregamento("Não foi possível abrir o player de anúncio neste contexto.")
+            return
         }
 
-        return try {
+        val mostrarAd: (RewardedAd) -> Unit = { ad ->
+            ad.fullScreenContentCallback = object : FullScreenContentCallback() {
+                override fun onAdDismissedFullScreenContent() {
+                    rewardedAdCarregado = null
+                    preCarregarRewardedAd(activity)
+                }
+
+                override fun onAdFailedToShowFullScreenContent(adError: AdError) {
+                    rewardedAdCarregado = null
+                    preCarregarRewardedAd(activity)
+                    onFalhaCarregamento("Anúncio indisponível no momento. Tente novamente em instantes.")
+                }
+            }
             rewardedAdCarregado = null
             ad.show(activity) {
                 onRecompensaConcedida()
-                preCarregarRewardedAd(context)
             }
-            true
+        }
+
+        val existente = rewardedAdCarregado
+        if (existente != null) {
+            mostrarAd(existente)
+            return
+        }
+
+        try {
+            RewardedAd.load(
+                activity.applicationContext,
+                ADMOB_REWARDED_UNIT_ID,
+                AdRequest.Builder().build(),
+                object : RewardedAdLoadCallback() {
+                    override fun onAdFailedToLoad(adError: LoadAdError) {
+                        onFalhaCarregamento("Nenhum anúncio disponível na rede AdMob neste momento (${adError.code}).")
+                    }
+
+                    override fun onAdLoaded(ad: RewardedAd) {
+                        mostrarAd(ad)
+                    }
+                }
+            )
         } catch (_: Throwable) {
-            preCarregarRewardedAd(context)
-            false
+            onFalhaCarregamento("Falha de conexão com o Google AdMob.")
         }
     }
 

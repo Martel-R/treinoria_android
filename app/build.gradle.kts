@@ -13,8 +13,8 @@ android {
         applicationId = "br.com.raevan.treinoria"
         minSdk = 29
         targetSdk = 36
-        versionCode = 25
-        versionName = "2.13.1"
+        versionCode = 26
+        versionName = "2.14.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -104,6 +104,8 @@ dependencies {
     implementation("com.android.billingclient:billing-ktx:7.1.1")
     // Google Mobile Ads SDK Oficial (Google AdMob Banner & Rewarded Ads)
     implementation("com.google.android.gms:play-services-ads:23.5.0")
+    // Google Play In-App Updates API Oficial (Verificação e Atualização Automática Nativa do Android)
+    implementation("com.google.android.play:app-update-ktx:2.1.0")
 
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))

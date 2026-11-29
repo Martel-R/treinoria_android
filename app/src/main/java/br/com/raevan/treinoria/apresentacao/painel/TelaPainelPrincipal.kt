@@ -40,9 +40,6 @@ import br.com.raevan.treinoria.dados.remoto.dto.PerfilDto
 import br.com.raevan.treinoria.dados.remoto.dto.SessaoTreinoDto
 import br.com.raevan.treinoria.dados.repositorios.RepositorioTreinoria
 import br.com.raevan.treinoria.dados.repositorios.StatusMuscularInfo
-import br.com.raevan.treinoria.nucleo.atualizacao.DialogoAtualizacaoApp
-import br.com.raevan.treinoria.nucleo.atualizacao.GerenciadorAtualizacaoApp
-import br.com.raevan.treinoria.nucleo.atualizacao.InfoVersaoRemota
 import br.com.raevan.treinoria.nucleo.componentes.DialogoVideoExercicioNativo
 import br.com.raevan.treinoria.nucleo.componentes.MapaCorporalFadigaCard
 import br.com.raevan.treinoria.nucleo.monetizacao.BadgePlanoAssinatura
@@ -100,12 +97,7 @@ fun TelaPainelPrincipal(
 
     var exercicioVideoEmbutido by remember { mutableStateOf<ExercicioDto?>(null) }
 
-    val (versaoInstaladaCodigo, versaoInstaladaNome) = remember {
-        GerenciadorAtualizacaoApp.obterVersaoInstalada(contexto)
-    }
-    var verificandoAtualizacao by remember { mutableStateOf(false) }
-    var infoAtualizacaoManual by remember { mutableStateOf<InfoVersaoRemota?>(null) }
-    var mensagemStatusAtualizacao by remember { mutableStateOf<String?>(null) }
+
 
     // Cronograma Inteligente de Pré-Treino calculado pelo horário médio da última semana!
     val cronogramaPreTreino = remember(sessoes) {
@@ -418,14 +410,7 @@ fun TelaPainelPrincipal(
         )
     }
 
-    if (infoAtualizacaoManual != null) {
-        DialogoAtualizacaoApp(
-            infoRemota = infoAtualizacaoManual!!,
-            versaoInstaladaNome = versaoInstaladaNome,
-            versaoInstaladaCodigo = versaoInstaladaCodigo,
-            aoFechar = { infoAtualizacaoManual = null }
-        )
-    }
+
 
     if (exercicioVideoEmbutido != null && !exercicioVideoEmbutido?.videoUrl.isNullOrBlank()) {
         val ex = exercicioVideoEmbutido!!
@@ -589,52 +574,7 @@ fun TelaPainelPrincipal(
                         }
                     }
 
-                    FilledTonalButton(
-                        enabled = !verificandoAtualizacao,
-                        onClick = {
-                            verificandoAtualizacao = true
-                            mensagemStatusAtualizacao = null
-                            escopo.launch {
-                                val disponivel = GerenciadorAtualizacaoApp.verificarAtualizacaoDisponivel(contexto)
-                                verificandoAtualizacao = false
-                                if (disponivel != null) {
-                                    infoAtualizacaoManual = disponivel
-                                } else {
-                                    val remota = GerenciadorAtualizacaoApp.consultarVersaoRemota()
-                                    if (remota != null) {
-                                        mensagemStatusAtualizacao = "✅ Seu app já está na versão mais recente (v$versaoInstaladaNome • Build #$versaoInstaladaCodigo)!"
-                                    } else {
-                                        mensagemStatusAtualizacao = "⚠️ Não foi possível consultar o servidor agora. Tente novamente em instantes."
-                                    }
-                                }
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        if (verificandoAtualizacao) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Verificando nova versão...", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        } else {
-                            Icon(Icons.Default.SystemUpdate, contentDescription = null, tint = CianoNeon, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                "Verificar Atualização do App (v$versaoInstaladaNome)",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = CianoNeon
-                            )
-                        }
-                    }
 
-                    if (mensagemStatusAtualizacao != null) {
-                        Text(
-                            text = mensagemStatusAtualizacao!!,
-                            fontSize = 11.sp,
-                            color = VerdeEsmeraldaClaro,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
 
                     BannerAnuncioFreemium(
                         isPro = isPro,

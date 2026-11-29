@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.net.Uri
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,20 +30,18 @@ import com.google.android.gms.ads.AdView
 import com.google.android.gms.ads.LoadAdError
 import br.com.raevan.treinoria.dados.remoto.dto.PerfilDto
 import br.com.raevan.treinoria.nucleo.tema.*
-import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
 object GerenciadorMonetizacao {
-    private const val PREFS_NAME = "treinoria_monetizacao_freemium"
+    private const val PREFS_NAME = "treinoria_monetizacao_prod"
     private const val KEY_DATA_ULTIMO_RESET = "data_ultimo_reset"
-    private const val KEY_DATA_INICIO_TRIAL_7D = "data_inicio_trial_pro_7d"
     private const val KEY_USOS_CAMERA_HOJE = "usos_camera_ia_hoje"
     private const val KEY_BONUS_CAMERA_HOJE = "bonus_camera_ia_hoje"
     private const val KEY_USOS_NUTRICAO_HOJE = "usos_nutricao_ia_hoje"
     private const val KEY_BONUS_NUTRICAO_HOJE = "bonus_nutricao_ia_hoje"
     private const val KEY_BONUS_FICHAS_HOJE = "bonus_fichas_ia_hoje"
-    private const val KEY_OVERRIDE_PRO_LOCAL = "override_pro_local"
+    private const val KEY_ASSINATURA_PLAY_ATIVA = "assinatura_google_play_ativa"
 
     const val DIAS_TRIAL_GRATIS_PRO = 7
     const val LIMITE_BASE_CAMERA_FREE = 1
@@ -52,7 +49,7 @@ object GerenciadorMonetizacao {
     const val LIMITE_BASE_FICHAS_FREE = 2
     const val BONUS_REWARDED_PADRAO = 2
 
-    const val URL_CHECKOUT_PRO = "https://treinoria.raevan.com.br"
+    const val URL_CHECKOUT_PRO = "https://play.google.com/store/apps/details?id=br.com.raevan.treinoria"
 
     private fun prefs(context: Context): SharedPreferences {
         val sp = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -63,51 +60,30 @@ object GerenciadorMonetizacao {
     private fun garantirResetDiario(sp: SharedPreferences) {
         val hoje = LocalDate.now().toString()
         val salvo = sp.getString(KEY_DATA_ULTIMO_RESET, null)
-        val inicioTrial = sp.getString(KEY_DATA_INICIO_TRIAL_7D, null)
-        if (salvo != hoje || inicioTrial == null) {
-            val editor = sp.edit()
-            if (inicioTrial == null) {
-                // Todo usuário já recebe automaticamente 7 dias grátis do PRO com acesso total à IA!
-                editor.putString(KEY_DATA_INICIO_TRIAL_7D, hoje)
-            }
-            if (salvo != hoje) {
-                editor
-                    .putString(KEY_DATA_ULTIMO_RESET, hoje)
-                    .putInt(KEY_USOS_CAMERA_HOJE, 0)
-                    .putInt(KEY_BONUS_CAMERA_HOJE, 0)
-                    .putInt(KEY_USOS_NUTRICAO_HOJE, 0)
-                    .putInt(KEY_BONUS_NUTRICAO_HOJE, 0)
-                    .putInt(KEY_BONUS_FICHAS_HOJE, 0)
-            }
-            editor.apply()
+        if (salvo != hoje) {
+            sp.edit()
+                .putString(KEY_DATA_ULTIMO_RESET, hoje)
+                .putInt(KEY_USOS_CAMERA_HOJE, 0)
+                .putInt(KEY_BONUS_CAMERA_HOJE, 0)
+                .putInt(KEY_USOS_NUTRICAO_HOJE, 0)
+                .putInt(KEY_BONUS_NUTRICAO_HOJE, 0)
+                .putInt(KEY_BONUS_FICHAS_HOJE, 0)
+                .apply()
         }
     }
 
-    /**
-     * Ativa ou renova os 7 dias grátis do TreinorIA PRO com acesso liberado a todos os recursos de IA.
-     */
-    fun definirOverrideProLocal(context: Context, ativo: Boolean) {
-        prefs(context).edit().putBoolean(KEY_OVERRIDE_PRO_LOCAL, ativo).apply()
-    }
-
-    fun ativarSeteDiasGratisPro(context: Context) {
-        val sp = prefs(context)
-        sp.edit()
-            .putString(KEY_DATA_INICIO_TRIAL_7D, LocalDate.now().toString())
-            .apply()
+    fun definirAssinaturaPlayAtiva(context: Context, ativa: Boolean) {
+        prefs(context).edit().putBoolean(KEY_ASSINATURA_PLAY_ATIVA, ativa).apply()
     }
 
     /**
-     * Calcula quantos dias restam do Teste Grátis de 7 Dias do PRO (com acesso total à IA).
-     * Retorna um valor entre 1 e 7 se estiver ativo, ou 0 se já tiver expirado.
+     * Retorna os dias restantes de trial apenas se houver um trial ativo registrado no servidor (Supabase).
      */
     fun diasRestantesTrialPro(
         perfil: PerfilDto? = null,
-        context: Context? = null
+        @Suppress("UNUSED_PARAMETER") context: Context? = null
     ): Int {
         val hoje = LocalDate.now()
-
-        // 1. Verifica trialEndsAt remoto do perfil (se existir e estiver no futuro)
         val trialEndsIso = perfil?.trialEndsAt?.take(10)
         if (!trialEndsIso.isNullOrBlank()) {
             try {
@@ -117,22 +93,6 @@ object GerenciadorMonetizacao {
                     return diff.coerceAtMost(DIAS_TRIAL_GRATIS_PRO)
                 }
             } catch (_: Throwable) {}
-        }
-
-        // 2. Verifica os 7 dias grátis locais no dispositivo
-        if (context != null) {
-            try {
-                val sp = prefs(context)
-                val inicioStr = sp.getString(KEY_DATA_INICIO_TRIAL_7D, null) ?: hoje.toString()
-                val dataInicio = LocalDate.parse(inicioStr.take(10))
-                val diasPassados = ChronoUnit.DAYS.between(dataInicio, hoje).toInt().coerceAtLeast(0)
-                val restantes = DIAS_TRIAL_GRATIS_PRO - diasPassados
-                if (restantes > 0) {
-                    return restantes.coerceIn(1, DIAS_TRIAL_GRATIS_PRO)
-                }
-            } catch (_: Throwable) {
-                return DIAS_TRIAL_GRATIS_PRO
-            }
         }
         return 0
     }
@@ -144,13 +104,13 @@ object GerenciadorMonetizacao {
         context: Context? = null
     ): Boolean {
         if (context != null) {
-            val overrideLocal = try {
+            val playAtiva = try {
                 context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                    .getBoolean(KEY_OVERRIDE_PRO_LOCAL, false)
+                    .getBoolean(KEY_ASSINATURA_PLAY_ATIVA, false)
             } catch (_: Throwable) {
                 false
             }
-            if (overrideLocal) return true
+            if (playAtiva) return true
         }
 
         val status = (subscriptionStatus ?: "").trim().lowercase()
@@ -170,11 +130,6 @@ object GerenciadorMonetizacao {
         return false
     }
 
-    /**
-     * Verifica se o usuário tem acesso PRO / Sem Anúncios e IA Ilimitada:
-     * - Assinatura PRO ativa / Personal Trainer
-     * - OU está dentro dos 7 Dias Grátis do PRO (com acesso total à IA liberado!)
-     */
     fun ehUsuarioPro(perfil: PerfilDto?, context: Context? = null): Boolean {
         if (
             ehAssinanteProDefinitivo(
@@ -205,12 +160,10 @@ object GerenciadorMonetizacao {
         ) {
             return true
         }
-        return diasRestantesTrialPro(perfil = null, context = context) > 0
+        return false
     }
 
-    // =========================================================================
-    // 1. CÂMERA BIOMECÂNICA 3D (COACH IA AO VIVO) — 1 SESSÃO GRATUITA / DIA
-    // =========================================================================
+    // 1. CÂMERA BIOMECÂNICA 3D (1 SESSÃO GRATUITA / DIA NO PLANO FREE)
     fun obterUsosCameraIaHoje(context: Context): Int {
         return prefs(context).getInt(KEY_USOS_CAMERA_HOJE, 0)
     }
@@ -244,9 +197,7 @@ object GerenciadorMonetizacao {
         sp.edit().putInt(KEY_BONUS_CAMERA_HOJE, atual + usosExtras.coerceAtLeast(1)).apply()
     }
 
-    // =========================================================================
-    // 2. NUTRIÇÃO IA (ANÁLISE DE REFEIÇÃO POR IA) — 2 ANÁLISES GRATUITAS / DIA
-    // =========================================================================
+    // 2. NUTRIÇÃO IA (2 ANÁLISES GRATUITAS / DIA NO PLANO FREE)
     fun obterUsosNutricaoIaHoje(context: Context): Int {
         return prefs(context).getInt(KEY_USOS_NUTRICAO_HOJE, 0)
     }
@@ -280,9 +231,7 @@ object GerenciadorMonetizacao {
         sp.edit().putInt(KEY_BONUS_NUTRICAO_HOJE, atual + usosExtras.coerceAtLeast(1)).apply()
     }
 
-    // =========================================================================
-    // 3. CONSTRUTOR DE TREINOS IA — ATÉ 2 FICHAS ATIVAS NO PLANO FREE
-    // =========================================================================
+    // 3. CONSTRUTOR DE TREINOS IA (ATÉ 2 FICHAS ATIVAS NO PLANO FREE)
     fun obterLimiteFichasFree(context: Context): Int {
         val bonus = prefs(context).getInt(KEY_BONUS_FICHAS_HOJE, 0)
         return LIMITE_BASE_FICHAS_FREE + bonus
@@ -299,9 +248,6 @@ object GerenciadorMonetizacao {
         sp.edit().putInt(KEY_BONUS_FICHAS_HOJE, atual + fichasExtras.coerceAtLeast(1)).apply()
     }
 
-    // =========================================================================
-    // ABERTURA DE CHECKOUT / UPGRADE TREINORIA PRO
-    // =========================================================================
     fun abrirCheckoutUpgradePro(context: Context) {
         try {
             val intent = Intent(Intent.ACTION_VIEW, Uri.parse(URL_CHECKOUT_PRO)).apply {
@@ -312,36 +258,6 @@ object GerenciadorMonetizacao {
     }
 }
 
-private data class AnuncioPatrocinadoItem(
-    val titulo: String,
-    val subtitulo: String,
-    val cta: String
-)
-
-private val ANUNCIOS_FALLBACK_NATIVOS = listOf(
-    AnuncioPatrocinadoItem(
-        titulo = "TreinorIA PRO 👑 • Sem Anúncios & IA Ilimitada",
-        subtitulo = "Câmera Biomecânica 3D, Scanner Nutricional IA e Fichas ilimitadas todos os dias.",
-        cta = "Assinar PRO"
-    ),
-    AnuncioPatrocinadoItem(
-        titulo = "Whey + Creatina Pura • Parceiro Oficial TreinorIA",
-        subtitulo = "Bata sua meta diária de proteína com desconto exclusivo para atletas do app.",
-        cta = "Ver Oferta"
-    ),
-    AnuncioPatrocinadoItem(
-        titulo = "Desbloqueie o Coach Biomecânico 3D Ilimitado",
-        subtitulo = "Contagem automática de repetições por visão computacional sem limites diários.",
-        cta = "Seja PRO"
-    )
-)
-
-/**
- * Badge compacto indicando o status do plano atual:
- * - "PRO 👑" (assinante PRO ativo)
- * - "PRO • 7 DIAS GRÁTIS (Xd) 👑" (teste grátis de 7 dias com IA liberada)
- * - "FREE • 7d PRO Grátis" (plano gratuito)
- */
 @Composable
 fun BadgePlanoAssinatura(
     isPro: Boolean,
@@ -349,16 +265,11 @@ fun BadgePlanoAssinatura(
     onClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val emTrial7d = isPro && diasTrialRestantes > 0
-    val corDestaque = when {
-        emTrial7d -> VerdeEsmeralda
-        isPro -> AmbarDestaque
-        else -> CianoNeon
-    }
+    val corDestaque = if (isPro) AmbarDestaque else CianoNeon
     val textoBadge = when {
-        emTrial7d -> "PRO • 7 DIAS GRÁTIS (${diasTrialRestantes}d) 👑"
+        isPro && diasTrialRestantes > 0 -> "PRO • TRIAL (${diasTrialRestantes}d) 👑"
         isPro -> "PRO 👑"
-        else -> "FREE • Testar 7d PRO"
+        else -> "FREE • Assinar PRO"
     }
 
     Surface(
@@ -394,8 +305,7 @@ fun BadgePlanoAssinatura(
 }
 
 /**
- * Banner compacto no rodapé/topo para usuários Free com tag "PATROCINADO • AD" +
- * oferta de teste/assinatura TreinorIA PRO e fallback visual nativo (nunca crashea sem rede).
+ * Banner oficial Google AdMob (ca-app-pub-6971120051021822/2896828204) + CTA de Assinatura PRO na Google Play.
  */
 @Composable
 fun BannerAnuncioFreemium(
@@ -406,20 +316,11 @@ fun BannerAnuncioFreemium(
     if (isPro) return
 
     var admobBannerCarregado by remember { mutableStateOf(false) }
-    var indiceAnuncio by remember { mutableStateOf(0) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(12_000)
-            indiceAnuncio = (indiceAnuncio + 1) % ANUNCIOS_FALLBACK_NATIVOS.size
-        }
-    }
-    val anuncioAtual = ANUNCIOS_FALLBACK_NATIVOS[indiceAnuncio]
 
     Column(
         modifier = modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // AdView oficial do Google AdMob (ca-app-pub-6971120051021822/2896828204)
         AndroidView(
             modifier = Modifier
                 .fillMaxWidth()
@@ -466,39 +367,16 @@ fun BannerAnuncioFreemium(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(4.dp),
-                                color = AmbarDestaque.copy(alpha = 0.22f)
-                            ) {
-                                Text(
-                                    text = "PATROCINADO • AD",
-                                    fontSize = 8.sp,
-                                    fontWeight = FontWeight.Black,
-                                    color = AmbarDestaque,
-                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                                )
-                            }
-                            Text(
-                                text = "Google AdMob / TreinorIA Ads",
-                                fontSize = 9.sp,
-                                color = TextoSecundario,
-                                maxLines = 1
-                            )
-                        }
                         Text(
-                            text = anuncioAtual.titulo,
+                            text = "TreinorIA PRO 👑 • 7 Dias Grátis na Google Play",
                             fontWeight = FontWeight.Black,
                             fontSize = 12.sp,
-                            color = TextoPrimario,
+                            color = AmbarDestaque,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = anuncioAtual.subtitulo,
+                            text = "Câmera Biomecânica 3D, Nutrição IA e Fichas ilimitadas sem anúncios.",
                             fontSize = 10.sp,
                             color = TextoSecundario,
                             maxLines = 1,
@@ -516,7 +394,7 @@ fun BannerAnuncioFreemium(
                         modifier = Modifier.height(32.dp)
                     ) {
                         Text(
-                            text = anuncioAtual.cta,
+                            text = "Assinar PRO",
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Black,
                             color = FundoAcademia
@@ -529,9 +407,9 @@ fun BannerAnuncioFreemium(
 }
 
 /**
- * Modal de Limite Diário do Plano Gratuito (Freemium) com:
- * - Contador de Anúncio Premiado (Rewarded Ad) com barra de progresso e liberação imediata de +2 usos gratuitos
- * - Botão de Upgrade para o TreinorIA PRO (remove anúncios e libera IA ilimitada)
+ * Modal de Produção de Limite Diário do Plano Gratuito (Freemium):
+ * - Exibe Anúncio Premiado Oficial do Google AdMob (ca-app-pub-6971120051021822/9157442236)
+ * - Assinatura Oficial Google Play Billing (treinoria_pro_mensal R$ 29,90/mês ou treinoria_pro_anual R$ 239,90/ano com 7 dias grátis oficiais da Google Play)
  */
 @Composable
 fun DialogoLimiteFreemium(
@@ -542,27 +420,12 @@ fun DialogoLimiteFreemium(
     onFechar: () -> Unit
 ) {
     val contexto = LocalContext.current
-    val duracaoTotalSegundos = 5
-    var assistindoAnuncio by remember { mutableStateOf(false) }
-    var segundosRestantes by remember { mutableStateOf(duracaoTotalSegundos) }
-    var recompensaPronta by remember { mutableStateOf(false) }
-
-    LaunchedEffect(assistindoAnuncio) {
-        if (assistindoAnuncio && !recompensaPronta) {
-            segundosRestantes = duracaoTotalSegundos
-            while (segundosRestantes > 0) {
-                delay(1_000)
-                segundosRestantes -= 1
-            }
-            recompensaPronta = true
-        }
-    }
+    var carregandoAdMob by remember { mutableStateOf(false) }
+    var mensagemErroAdMob by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
         onDismissRequest = {
-            if (!assistindoAnuncio || recompensaPronta) {
-                onFechar()
-            }
+            if (!carregandoAdMob) onFechar()
         },
         icon = {
             Box(
@@ -573,22 +436,16 @@ fun DialogoLimiteFreemium(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = if (recompensaPronta) Icons.Default.CardGiftcard else Icons.Default.WorkspacePremium,
+                    imageVector = Icons.Default.WorkspacePremium,
                     contentDescription = null,
-                    tint = if (recompensaPronta) VerdeEsmeralda else AmbarDestaque,
+                    tint = AmbarDestaque,
                     modifier = Modifier.size(28.dp)
                 )
             }
         },
         title = {
             Text(
-                text = if (recompensaPronta) {
-                    "🎁 Recompensa Desbloqueada!"
-                } else if (assistindoAnuncio) {
-                    "📺 Anúncio Premiado (${segundosRestantes}s)"
-                } else {
-                    "⚡ Limite Diário Free: $recursoNome"
-                },
+                text = "⚡ Limite Diário Free: $recursoNome",
                 fontWeight = FontWeight.Black,
                 fontSize = 17.sp
             )
@@ -601,7 +458,7 @@ fun DialogoLimiteFreemium(
                     color = TextoPrimario
                 )
 
-                // Card do Anúncio Premiado (Rewarded Ad)
+                // Card do Anúncio Premiado Oficial (Google AdMob RewardedAd)
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = FundoAcademia,
@@ -609,7 +466,7 @@ fun DialogoLimiteFreemium(
                         .fillMaxWidth()
                         .border(
                             width = 1.dp,
-                            color = if (recompensaPronta) VerdeEsmeralda else CianoNeon.copy(alpha = 0.5f),
+                            color = CianoNeon.copy(alpha = 0.5f),
                             shape = RoundedCornerShape(14.dp)
                         )
                 ) {
@@ -617,53 +474,68 @@ fun DialogoLimiteFreemium(
                         modifier = Modifier.padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                        Surface(
+                            shape = RoundedCornerShape(4.dp),
+                            color = CianoNeon.copy(alpha = 0.2f)
                         ) {
-                            Surface(
-                                shape = RoundedCornerShape(4.dp),
-                                color = CianoNeon.copy(alpha = 0.2f)
-                            ) {
-                                Text(
-                                    text = "REWARDED AD • BÔNUS GRÁTIS",
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.Black,
-                                    color = CianoNeon,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                )
-                            }
-                            if (assistindoAnuncio && !recompensaPronta) {
-                                Text(
-                                    text = "Aguarde ${segundosRestantes}s...",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = AmbarDestaque
-                                )
-                            }
+                            Text(
+                                text = "GOOGLE ADMOB • ANÚNCIO PREMIADO",
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Black,
+                                color = CianoNeon,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
                         }
 
-                        if (!assistindoAnuncio && !recompensaPronta) {
+                        Text(
+                            text = "Assista a um vídeo publicitário para desbloquear +2 usos gratuitos de $recursoNome hoje:",
+                            fontSize = 12.sp,
+                            color = TextoSecundario
+                        )
+
+                        if (mensagemErroAdMob != null) {
                             Text(
-                                text = "Assista a um vídeo curto patrocinado para liberar +2 usos gratuitos de $recursoNome hoje!",
-                                fontSize = 12.sp,
-                                color = TextoSecundario
+                                text = mensagemErroAdMob!!,
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.error
                             )
-                            Button(
-                                onClick = {
-                                    val exibiuAdMob = GerenciadorPlayBilling.exibirRewardedAdSeDisponivel(contexto) {
-                                        recompensaPronta = true
+                        }
+
+                        Button(
+                            enabled = !carregandoAdMob,
+                            onClick = {
+                                carregandoAdMob = true
+                                mensagemErroAdMob = null
+                                GerenciadorPlayBilling.carregarEExibirRewardedAd(
+                                    context = contexto,
+                                    onRecompensaConcedida = {
+                                        carregandoAdMob = false
                                         onAssistirAnuncioRewarded()
+                                    },
+                                    onFalhaCarregamento = { erro ->
+                                        carregandoAdMob = false
+                                        mensagemErroAdMob = erro
                                     }
-                                    if (!exibiuAdMob) {
-                                        assistindoAnuncio = true
-                                    }
-                                },
-                                shape = RoundedCornerShape(10.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = CianoNeon),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
+                                )
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = CianoNeon),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            if (carregandoAdMob) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = FundoAcademia
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Carregando Anúncio AdMob...",
+                                    fontWeight = FontWeight.Black,
+                                    fontSize = 12.sp,
+                                    color = FundoAcademia
+                                )
+                            } else {
                                 Icon(
                                     imageVector = Icons.Default.PlayCircleFilled,
                                     contentDescription = null,
@@ -678,57 +550,11 @@ fun DialogoLimiteFreemium(
                                     color = FundoAcademia
                                 )
                             }
-                        } else if (assistindoAnuncio && !recompensaPronta) {
-                            Text(
-                                text = "🏋️ TreinorIA PRO: Biomecânica 3D em Tempo Real, Scanner Nutricional Gemini Vision e Prescrição de Treinos Sem Limites!",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = TextoPrimario
-                            )
-                            val progresso = (duracaoTotalSegundos - segundosRestantes).toFloat() / duracaoTotalSegundos.toFloat()
-                            LinearProgressIndicator(
-                                progress = { progresso.coerceIn(0f, 1f) },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(8.dp)
-                                    .clip(RoundedCornerShape(4.dp)),
-                                color = CianoNeon,
-                                trackColor = SuperficieElevada
-                            )
-                        } else {
-                            Text(
-                                text = "✅ Vídeo concluído! Seus +2 usos extras de hoje estão prontos.",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = VerdeEsmeraldaClaro
-                            )
-                            Button(
-                                onClick = {
-                                    onAssistirAnuncioRewarded()
-                                },
-                                shape = RoundedCornerShape(10.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = VerdeEsmeralda),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.CheckCircle,
-                                    contentDescription = null,
-                                    tint = FundoAcademia,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "Recompensa Liberada! +2 Usos Gratuitos",
-                                    fontWeight = FontWeight.Black,
-                                    fontSize = 12.sp,
-                                    color = FundoAcademia
-                                )
-                            }
                         }
                     }
                 }
 
-                // Card de Upgrade PRO + 7 Dias Grátis com Acesso Total à IA
+                // Card de Assinatura Oficial Google Play Billing (Mensal e Anual com 7 Dias Grátis na Google Play)
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = AmbarDestaque.copy(alpha = 0.12f),
@@ -738,37 +564,44 @@ fun DialogoLimiteFreemium(
                 ) {
                     Column(
                         modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = "👑 TreinorIA PRO • 7 Dias Grátis com IA Liberada",
+                            text = "👑 Assinar TreinorIA PRO (7 Dias Grátis na Google Play)",
                             fontWeight = FontWeight.Black,
                             fontSize = 13.sp,
                             color = AmbarDestaque
                         )
                         Text(
-                            text = "• 7 dias grátis com acesso total à IA\n• Câmera Biomecânica 3D ilimitada\n• Scanner Nutricional IA ilimitado\n• Construtor de Fichas IA sem limite & Zero Anúncios",
+                            text = "• Câmera Biomecânica 3D ilimitada
+• Scanner e Nutrição IA ilimitados
+• Construtor de Fichas IA sem limite
+• 100% Sem Anúncios (Cancele quando quiser na Google Play)",
                             fontSize = 11.sp,
                             color = TextoPrimario
                         )
                         Button(
                             onClick = {
-                                GerenciadorMonetizacao.ativarSeteDiasGratisPro(contexto)
-                                onAssistirAnuncioRewarded()
+                                GerenciadorPlayBilling.iniciarAssinaturaPro(
+                                    context = contexto,
+                                    preferirAnual = false
+                                ) {
+                                    onAssinarPro()
+                                }
                             },
                             shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = VerdeEsmeralda),
+                            colors = ButtonDefaults.buttonColors(containerColor = AmbarDestaque),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Icon(
-                                imageVector = Icons.Default.AutoAwesome,
+                                imageVector = Icons.Default.WorkspacePremium,
                                 contentDescription = null,
                                 tint = FundoAcademia,
                                 modifier = Modifier.size(17.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "🎁 Ativar 7 Dias Grátis do PRO (IA Liberada)",
+                                text = "PRO Mensal • R$ 29,90/mês (7d Grátis)",
                                 fontWeight = FontWeight.Black,
                                 fontSize = 12.sp,
                                 color = FundoAcademia
@@ -776,26 +609,28 @@ fun DialogoLimiteFreemium(
                         }
                         OutlinedButton(
                             onClick = {
-                                GerenciadorPlayBilling.iniciarAssinaturaPro(contexto) {
-                                    onAssistirAnuncioRewarded()
+                                GerenciadorPlayBilling.iniciarAssinaturaPro(
+                                    context = contexto,
+                                    preferirAnual = true
+                                ) {
+                                    onAssinarPro()
                                 }
-                                onAssinarPro()
                             },
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Icon(
-                                imageVector = Icons.Default.WorkspacePremium,
+                                imageVector = Icons.Default.LocalFireDepartment,
                                 contentDescription = null,
-                                tint = AmbarDestaque,
+                                tint = VerdeEsmeraldaClaro,
                                 modifier = Modifier.size(17.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Assinar TreinorIA PRO Definitivo",
+                                text = "PRO Anual • R$ 239,90/ano (-33% • 7d Grátis)",
                                 fontWeight = FontWeight.Black,
-                                fontSize = 12.sp,
-                                color = AmbarDestaque
+                                fontSize = 11.sp,
+                                color = VerdeEsmeraldaClaro
                             )
                         }
                     }
@@ -804,7 +639,7 @@ fun DialogoLimiteFreemium(
         },
         confirmButton = {},
         dismissButton = {
-            if (!assistindoAnuncio || recompensaPronta) {
+            if (!carregandoAdMob) {
                 TextButton(onClick = onFechar) {
                     Text("Fechar", color = TextoSecundario)
                 }

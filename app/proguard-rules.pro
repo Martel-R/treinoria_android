@@ -32,7 +32,9 @@
 -keep class androidx.lifecycle.** { *; }
 -keep class androidx.startup.** { *; }
 
-# Preservar Google Play Billing e Google Mobile Ads (AdMob)
+# Preservar Google Play Billing, Google Play Core In-App Updates e Google Mobile Ads (AdMob)
 -keep class com.android.billingclient.** { *; }
+-keep class com.google.android.play.core.** { *; }
 -keep class com.google.android.gms.ads.** { *; }
 -dontwarn com.google.android.gms.ads.**
+-dontwarn com.google.android.play.core.**
