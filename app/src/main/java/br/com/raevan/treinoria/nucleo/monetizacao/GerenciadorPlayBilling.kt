@@ -231,7 +231,7 @@ object GerenciadorPlayBilling : PurchasesUpdatedListener {
                 }
                 if (!userId.isNullOrBlank()) {
                     val planoId = purchase.products.firstOrNull() ?: SUB_ID_PRO_MENSAL
-                    ClienteSupabase.instancia.postgrest["profiles"].update(
+                    ClienteSupabase.client.postgrest["profiles"].update(
                         buildJsonObject {
                             put("subscription_status", "active")
                             put("subscription_plan", planoId)
