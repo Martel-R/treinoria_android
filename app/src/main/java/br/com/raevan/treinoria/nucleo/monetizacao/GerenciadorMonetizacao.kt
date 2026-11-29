@@ -80,6 +80,10 @@ object GerenciadorMonetizacao {
     /**
      * Ativa ou renova os 7 dias grátis do TreinorIA PRO com acesso liberado a todos os recursos de IA.
      */
+    fun definirOverrideProLocal(context: Context, ativo: Boolean) {
+        prefs(context).edit().putBoolean(KEY_OVERRIDE_PRO_LOCAL, ativo).apply()
+    }
+
     fun ativarSeteDiasGratisPro(context: Context) {
         val sp = prefs(context)
         sp.edit()
@@ -606,7 +610,15 @@ fun DialogoLimiteFreemium(
                                 color = TextoSecundario
                             )
                             Button(
-                                onClick = { assistindoAnuncio = true },
+                                onClick = {
+                                    val exibiuAdMob = GerenciadorPlayBilling.exibirRewardedAdSeDisponivel(contexto) {
+                                        recompensaPronta = true
+                                        onAssistirAnuncioRewarded()
+                                    }
+                                    if (!exibiuAdMob) {
+                                        assistindoAnuncio = true
+                                    }
+                                },
                                 shape = RoundedCornerShape(10.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = CianoNeon),
                                 modifier = Modifier.fillMaxWidth()
@@ -723,7 +735,9 @@ fun DialogoLimiteFreemium(
                         }
                         OutlinedButton(
                             onClick = {
-                                GerenciadorMonetizacao.abrirCheckoutUpgradePro(contexto)
+                                GerenciadorPlayBilling.iniciarAssinaturaPro(contexto) {
+                                    onAssistirAnuncioRewarded()
+                                }
                                 onAssinarPro()
                             },
                             shape = RoundedCornerShape(10.dp),

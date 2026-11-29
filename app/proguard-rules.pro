@@ -31,3 +31,8 @@
 -keep class androidx.fragment.app.** { *; }
 -keep class androidx.lifecycle.** { *; }
 -keep class androidx.startup.** { *; }
+
+# Preservar Google Play Billing e Google Mobile Ads (AdMob)
+-keep class com.android.billingclient.** { *; }
+-keep class com.google.android.gms.ads.** { *; }
+-dontwarn com.google.android.gms.ads.**
