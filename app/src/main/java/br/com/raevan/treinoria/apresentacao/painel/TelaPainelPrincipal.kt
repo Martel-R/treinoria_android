@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -467,114 +468,119 @@ fun TelaPainelPrincipal(
         verticalArrangement = Arrangement.spacedBy(14.dp),
         contentPadding = PaddingValues(vertical = 16.dp)
     ) {
-        // Cabeçalho do Atleta (Com Foto de Perfil Clicável!) + Verificar Atualização + Logout
+        // Cabeçalho do Atleta (Compacto, Alinhado e Sem Quebras de Linha)
         item {
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = SuperficieCard,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
+                        Box(
+                            modifier = Modifier
+                                .size(52.dp)
+                                .clip(CircleShape)
+                                .background(VerdeEsmeralda.copy(alpha = 0.2f))
+                                .border(2.dp, VerdeEsmeralda, CircleShape)
+                                .clickable { abrirModalPerfil() },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (avatarBitmap != null) {
+                                Image(
+                                    bitmap = avatarBitmap!!.asImageBitmap(),
+                                    contentDescription = "Foto de Perfil",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.AddAPhoto,
+                                    contentDescription = "Trocar Foto de Perfil",
+                                    tint = VerdeEsmeralda,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
+
+                        Column(
                             modifier = Modifier
                                 .weight(1f)
-                                .clickable { abrirModalPerfil() }
+                                .clickable { abrirModalPerfil() },
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(54.dp)
-                                    .clip(CircleShape)
-                                    .background(VerdeEsmeralda.copy(alpha = 0.2f))
-                                    .border(2.dp, VerdeEsmeralda, CircleShape),
-                                contentAlignment = Alignment.Center
+                            Text(
+                                text = perfil?.name ?: "Atleta TreinorIA",
+                                fontWeight = FontWeight.Black,
+                                fontSize = 16.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "${perfil?.goal ?: "Hipertrofia"} • $xpTotal XP • Editar perfil",
+                                fontSize = 11.sp,
+                                color = CianoNeon,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                if (avatarBitmap != null) {
-                                    Image(
-                                        bitmap = avatarBitmap!!.asImageBitmap(),
-                                        contentDescription = "Foto de Perfil",
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                } else {
-                                    Icon(
-                                        imageVector = Icons.Default.AddAPhoto,
-                                        contentDescription = "Trocar Foto de Perfil",
-                                        tint = VerdeEsmeralda,
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                }
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text(
-                                        text = perfil?.name ?: "Atleta TreinorIA",
-                                        fontWeight = FontWeight.Black,
-                                        fontSize = 17.sp
-                                    )
-                                    Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = if (perfil?.accountRole == "trainer") CianoNeon.copy(alpha = 0.2f) else VerdeEsmeralda.copy(alpha = 0.2f)
-                                    ) {
-                                        Text(
-                                            text = if (perfil?.accountRole == "trainer") "PERSONAL" else patenteAtleta,
-                                            color = if (perfil?.accountRole == "trainer") CianoNeon else VerdeEsmeraldaClaro,
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Black,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                        )
-                                    }
-                                }
-                                Text(
-                                    text = "${perfil?.goal ?: "Hipertrofia"} • $xpTotal XP • Toque p/ editar foto/perfil",
-                                    fontSize = 11.sp,
-                                    color = CianoNeon
-                                )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = if (perfil?.accountRole == "trainer") CianoNeon.copy(alpha = 0.2f) else VerdeEsmeralda.copy(alpha = 0.2f)
                                 ) {
-                                    BadgePlanoAssinatura(
-                                        isPro = isPro,
-                                        diasTrialRestantes = diasTrialPro,
-                                        onClick = { exibirDialogoFreemiumHome = true }
+                                    Text(
+                                        text = if (perfil?.accountRole == "trainer") "PERSONAL" else patenteAtleta,
+                                        color = if (perfil?.accountRole == "trainer") CianoNeon else VerdeEsmeraldaClaro,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Black,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                                     )
-                                    if (!isPro) {
-                                        Text(
-                                            text = "🎥 ${restantesCameraIa}x • 🍽️ ${restantesNutricaoIa}x hoje",
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = AmbarDestaque
-                                        )
-                                    } else if (diasTrialPro > 0) {
-                                        Text(
-                                            text = "IA 100% Liberada ✨",
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = VerdeEsmeraldaClaro
-                                        )
-                                    }
+                                }
+                                BadgePlanoAssinatura(
+                                    isPro = isPro,
+                                    diasTrialRestantes = diasTrialPro,
+                                    onClick = { exibirDialogoFreemiumHome = true }
+                                )
+                                if (!isPro) {
+                                    Text(
+                                        text = "🎥${restantesCameraIa} • 🍽️${restantesNutricaoIa}",
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = AmbarDestaque,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
                                 }
                             }
                         }
+
                         IconButton(
                             onClick = {
                                 RepositorioTreinoria.limparTodoCache()
                                 aoFazerLogout()
-                            }
+                            },
+                            modifier = Modifier.size(36.dp)
                         ) {
-                            Icon(Icons.Default.Logout, contentDescription = "Sair", tint = TextoSecundario)
+                            Icon(
+                                Icons.Default.Logout,
+                                contentDescription = "Sair",
+                                tint = TextoSecundario,
+                                modifier = Modifier.size(20.dp)
+                            )
                         }
                     }
-
-
 
                     BannerAnuncioFreemium(
                         isPro = isPro,

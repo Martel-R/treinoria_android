@@ -267,9 +267,9 @@ fun BadgePlanoAssinatura(
 ) {
     val corDestaque = if (isPro) AmbarDestaque else CianoNeon
     val textoBadge = when {
-        isPro && diasTrialRestantes > 0 -> "PRO • TRIAL (${diasTrialRestantes}d) 👑"
+        isPro && diasTrialRestantes > 0 -> "PRO (${diasTrialRestantes}d) 👑"
         isPro -> "PRO 👑"
-        else -> "FREE • Assinar PRO"
+        else -> "FREE • Seja PRO"
     }
 
     Surface(
@@ -298,7 +298,10 @@ fun BadgePlanoAssinatura(
                 text = textoBadge,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Black,
-                color = if (isPro) corDestaque else TextoPrimario
+                color = if (isPro) corDestaque else TextoPrimario,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
