@@ -2,36 +2,85 @@ package br.com.raevan.treinoria.dados.sessao
 
 import android.content.Context
 import android.content.SharedPreferences
-import io.github.jan.supabase.auth.SessionManager
-import io.github.jan.supabase.auth.user.UserSession
-import kotlinx.serialization.json.Json
+import org.json.JSONObject
 
-class GerenciadorSessao private constructor(context: Context) : SessionManager {
+class GerenciadorSessao private constructor(context: Context) {
 
     private val prefs: SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
-    override suspend fun saveSession(session: UserSession) {
-        val jsonStr = json.encodeToString(UserSession.serializer(), session)
-        prefs.edit().putString(KEY_SESSION, jsonStr).apply()
+    init {
+        migrarSessaoLegadaSeNecessario()
     }
 
-    override suspend fun loadSession(): UserSession? {
-        val jsonStr = prefs.getString(KEY_SESSION, null) ?: return null
-        return try {
-            json.decodeFromString(UserSession.serializer(), jsonStr)
-        } catch (_: Exception) {
-            null
-        }
+    private fun migrarSessaoLegadaSeNecessario() {
+        val uidAtual = prefs.getString(KEY_USER_ID, null)
+        val tokenAtual = prefs.getString(KEY_ACCESS_TOKEN, null)
+        if (!uidAtual.isNullOrBlank() && !tokenAtual.isNullOrBlank()) return
+
+        val jsonLegado = prefs.getString(KEY_SESSION, null) ?: return
+        try {
+            val obj = JSONObject(jsonLegado)
+            val token = obj.optString("access_token", "").ifBlank {
+                obj.optString("accessToken", "")
+            }
+            val userObj = obj.optJSONObject("user")
+            val uid = userObj?.optString("id", "") ?: ""
+            val email = userObj?.optString("email", "") ?: ""
+            if (uid.isNotBlank() && token.isNotBlank()) {
+                prefs.edit()
+                    .putString(KEY_USER_ID, uid)
+                    .putString(KEY_ACCESS_TOKEN, token)
+                    .apply()
+                if (email.isNotBlank()) {
+                    salvarUltimoEmail(email)
+                }
+            }
+        } catch (_: Exception) {}
     }
 
-    override suspend fun deleteSession() {
-        prefs.edit().remove(KEY_SESSION).apply()
+    fun salvarSessaoTabelaUsuarios(
+        userId: String,
+        accessToken: String,
+        email: String,
+        nome: String,
+        role: String
+    ) {
+        prefs.edit()
+            .putString(KEY_USER_ID, userId.trim())
+            .putString(KEY_ACCESS_TOKEN, accessToken.trim())
+            .putString(KEY_ULTIMO_EMAIL, email.trim().lowercase())
+            .putString(KEY_USER_NAME, nome.trim().ifBlank { "Atleta" })
+            .putString(KEY_ACCOUNT_ROLE, role.trim().ifBlank { "athlete" })
+            .putString(KEY_SESSION, "gym_users_active")
+            .apply()
+    }
+
+    fun obterUserIdSalvo(): String? {
+        migrarSessaoLegadaSeNecessario()
+        return prefs.getString(KEY_USER_ID, null)?.takeIf { it.isNotBlank() }
+    }
+
+    fun obterAccessTokenSalvo(): String? {
+        migrarSessaoLegadaSeNecessario()
+        return prefs.getString(KEY_ACCESS_TOKEN, null)?.takeIf { it.isNotBlank() }
+    }
+
+    suspend fun deleteSession() {
+        limparSessao()
+    }
+
+    fun limparSessao() {
+        prefs.edit()
+            .remove(KEY_SESSION)
+            .remove(KEY_USER_ID)
+            .remove(KEY_ACCESS_TOKEN)
+            .remove(KEY_USER_NAME)
+            .remove(KEY_ACCOUNT_ROLE)
+            .apply()
     }
 
     fun temSessaoSalva(): Boolean {
-        val sessionStr = prefs.getString(KEY_SESSION, null)
-        return !sessionStr.isNullOrBlank()
+        return !obterUserIdSalvo().isNullOrBlank() && !obterAccessTokenSalvo().isNullOrBlank()
     }
 
     fun salvarUltimoEmail(email: String) {
@@ -61,6 +110,7 @@ class GerenciadorSessao private constructor(context: Context) : SessionManager {
     companion object {
         private const val PREFS_NAME = "treinoria_sessao_prefs"
         private const val KEY_SESSION = "supabase_user_session"
+        private const val KEY_ACCESS_TOKEN = "gym_users_access_token"
         private const val KEY_ULTIMO_EMAIL = "ultimo_email_logado"
         private const val KEY_USER_ID = "user_id"
         private const val KEY_USER_NAME = "user_name"

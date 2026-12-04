@@ -13,7 +13,6 @@ import br.com.raevan.treinoria.dados.remoto.dto.*
 import br.com.raevan.treinoria.dados.sessao.GerenciadorSessao
 import br.com.raevan.treinoria.nucleo.componentes.MUSCULOS_RASTREADOS
 import br.com.raevan.treinoria.nucleo.saude.GerenciadorHealthConnect
-import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Order
@@ -252,8 +251,7 @@ object RepositorioTreinoria {
 
     fun obterUserIdAtual(): String? {
         return try {
-            ClienteSupabase.client.auth.currentUserOrNull()?.id
-                ?: ClienteSupabase.client.auth.currentSessionOrNull()?.user?.id
+            GerenciadorSessao.obterInstancia().obterUserIdSalvo()
         } catch (_: Exception) {
             null
         }

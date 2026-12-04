@@ -5,14 +5,10 @@ import androidx.lifecycle.viewModelScope
 import br.com.raevan.treinoria.dados.rede.ClienteSupabase
 import br.com.raevan.treinoria.dados.repositorios.RepositorioTreinoria
 import br.com.raevan.treinoria.dados.sessao.GerenciadorSessao
-import io.github.jan.supabase.auth.auth
-import io.github.jan.supabase.auth.providers.builtin.Email
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 
 class LoginViewModel : ViewModel() {
 
@@ -30,9 +26,27 @@ class LoginViewModel : ViewModel() {
     }
 
     fun verificarSessao() {
-        val sessao = try { ClienteSupabase.client.auth.currentSessionOrNull() } catch (_: Exception) { null }
-        val temSessaoSalva = try { GerenciadorSessao.obterInstancia().temSessaoSalva() } catch (_: Exception) { false }
-        _usuarioAutenticado.value = (sessao != null || temSessaoSalva)
+        val gerenciador = try { GerenciadorSessao.obterInstancia() } catch (_: Exception) { null }
+        val temSessaoSalva = gerenciador?.temSessaoSalva() == true
+        _usuarioAutenticado.value = temSessaoSalva
+
+        val uidSalvo = gerenciador?.obterUserIdSalvo()
+        if (!uidSalvo.isNullOrBlank()) {
+            viewModelScope.launch {
+                try {
+                    val renovado = ClienteSupabase.renovarSessaoNaTabelaUsuarios(uidSalvo)
+                    if (renovado.ok) {
+                        gerenciador.salvarSessaoTabelaUsuarios(
+                            userId = renovado.userId,
+                            accessToken = renovado.accessToken,
+                            email = renovado.email,
+                            nome = renovado.nome,
+                            role = renovado.accountRole
+                        )
+                    }
+                } catch (_: Exception) {}
+            }
+        }
     }
 
     fun fazerLogin(emailDigitado: String, senhaDigitada: String) {
@@ -45,14 +59,31 @@ class LoginViewModel : ViewModel() {
             _carregando.value = true
             _mensagemErro.value = null
             try {
-                ClienteSupabase.client.auth.signInWith(Email) {
-                    email = emailDigitado.trim()
-                    password = senhaDigitada
+                val res = ClienteSupabase.autenticarNaTabelaUsuarios(
+                    email = emailDigitado.trim(),
+                    senha = senhaDigitada
+                )
+                if (!res.ok) {
+                    _mensagemErro.value = res.erro ?: "E-mail ou senha incorretos. Verifique seus dados."
+                    return@launch
                 }
+
                 try {
-                    GerenciadorSessao.obterInstancia().salvarUltimoEmail(emailDigitado.trim())
-                    RepositorioTreinoria.carregarPerfil()
+                    val gerenciador = GerenciadorSessao.obterInstancia()
+                    val uidAnterior = gerenciador.obterUserIdSalvo()
+                    if (uidAnterior != null && uidAnterior != res.userId) {
+                        RepositorioTreinoria.limparTodoCache()
+                    }
+                    gerenciador.salvarSessaoTabelaUsuarios(
+                        userId = res.userId,
+                        accessToken = res.accessToken,
+                        email = res.email,
+                        nome = res.nome,
+                        role = res.accountRole
+                    )
+                    RepositorioTreinoria.carregarPerfil(forcarAtualizacao = true)
                 } catch (_: Exception) {}
+
                 _usuarioAutenticado.value = true
             } catch (e: Exception) {
                 _mensagemErro.value = "E-mail ou senha incorretos. Verifique seus dados."
@@ -96,32 +127,33 @@ class LoginViewModel : ViewModel() {
             _carregando.value = true
             _mensagemErro.value = null
             try {
-                ClienteSupabase.client.auth.signUpWith(Email) {
-                    email = emailDigitado.trim()
-                    password = senhaDigitada
-                    data = buildJsonObject {
-                        put("name", nome.trim())
-                        put("cpf", cpfDigitos)
-                        put("whatsapp_phone", whatsapp.replace(Regex("\\D"), ""))
-                        put("city", cidade.trim().ifBlank { "Macapá" })
-                        put("state", uf.trim().ifBlank { "AP" }.uppercase())
-                        put("account_role", perfilConta)
-                        if (perfilConta == "trainer" && cref.isNotBlank()) {
-                            put("cref_register", cref.trim())
-                        }
-                    }
+                val res = ClienteSupabase.cadastrarNaTabelaUsuarios(
+                    email = emailDigitado.trim(),
+                    senha = senhaDigitada,
+                    nome = nome.trim(),
+                    perfilConta = perfilConta,
+                    cpf = cpfDigitos,
+                    whatsapp = whatsapp,
+                    cidade = cidade,
+                    uf = uf,
+                    cref = cref
+                )
+                if (!res.ok) {
+                    _mensagemErro.value = res.erro ?: "Não foi possível criar sua conta. Verifique se o e-mail já possui cadastro."
+                    return@launch
                 }
-                try {
-                    ClienteSupabase.client.auth.signInWith(Email) {
-                        email = emailDigitado.trim()
-                        password = senhaDigitada
-                    }
-                } catch (_: Exception) {}
 
                 try {
-                    GerenciadorSessao.obterInstancia().salvarUltimoEmail(emailDigitado.trim())
+                    RepositorioTreinoria.limparTodoCache()
+                    GerenciadorSessao.obterInstancia().salvarSessaoTabelaUsuarios(
+                        userId = res.userId,
+                        accessToken = res.accessToken,
+                        email = res.email,
+                        nome = res.nome,
+                        role = res.accountRole
+                    )
                     RepositorioTreinoria.garantirDadosIniciaisUsuario()
-                    RepositorioTreinoria.carregarPerfil()
+                    RepositorioTreinoria.carregarPerfil(forcarAtualizacao = true)
                 } catch (_: Exception) {}
 
                 _usuarioAutenticado.value = true
@@ -137,15 +169,9 @@ class LoginViewModel : ViewModel() {
         _usuarioAutenticado.value = false
         _mensagemErro.value = null
         try {
-            kotlinx.coroutines.runBlocking {
-                GerenciadorSessao.obterInstancia().deleteSession()
-            }
+            GerenciadorSessao.obterInstancia().limparSessao()
+            RepositorioTreinoria.limparTodoCache()
         } catch (_: Exception) {}
-        viewModelScope.launch {
-            try {
-                ClienteSupabase.client.auth.signOut()
-            } catch (_: Exception) {}
-        }
     }
 
     fun limparErro() {

@@ -38,7 +38,6 @@ import br.com.raevan.treinoria.nucleo.monetizacao.DialogoLimiteFreemium
 import br.com.raevan.treinoria.nucleo.monetizacao.GerenciadorMonetizacao
 import br.com.raevan.treinoria.nucleo.tema.SuperficieCard
 import br.com.raevan.treinoria.nucleo.tema.VerdeEsmeralda
-import io.github.jan.supabase.auth.auth
 
 @Composable
 fun EstruturaNavegacaoPrincipal() {
@@ -112,8 +111,7 @@ fun EstruturaNavegacaoPrincipal() {
     val loginViewModel: LoginViewModel = viewModel()
     val sessaoExiste = remember {
         try {
-            GerenciadorSessao.obterInstancia().temSessaoSalva() ||
-                ClienteSupabase.client.auth.currentSessionOrNull() != null
+            GerenciadorSessao.obterInstancia().temSessaoSalva()
         } catch (_: Throwable) {
             false
         }
