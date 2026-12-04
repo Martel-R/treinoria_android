@@ -232,7 +232,7 @@ object GerenciadorPlayBilling : PurchasesUpdatedListener {
         scope.launch {
             try {
                 val userId = try {
-                    GerenciadorSessao.obterInstancia().loadSession()?.user?.id
+                    GerenciadorSessao.obterInstancia().obterUserIdSalvo()
                 } catch (_: Throwable) {
                     null
                 }
